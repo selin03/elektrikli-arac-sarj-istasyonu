@@ -1,0 +1,408 @@
+openapi: 3.0.3
+info:
+  title: Station Service API
+  version: 1.0.0
+  description: |
+    İstasyonlar, soketler (prizler) ve tarifeler.
+    Listeleme herkese açıktır (giriş yapmış kullanıcı); ekleme ve değiştirme yalnızca OPERATOR rolündedir.
+    Soketi bir oturuma ayırma (RESERVED) ve serbest bırakma REST ile değil, RabbitMQ mesajlarıyla yapılır
+    (station.reserve, station.release). Bu yüzden burada o işlemler için uç nokta yoktur.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Stations
+  - name: Connectors
+  - name: Tariffs
+
+paths:
+  /api/v1/stations:
+    get:
+      tags: [Stations]
+      summary: İstasyonları soketleri ve tarifeleriyle listele
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Sadece bu durumda soketi olan istasyonları getir
+          schema:
+            $ref: '#/components/schemas/ConnectorStatus'
+      responses:
+        '200':
+          description: İstasyon listesi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Station'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Stations]
+      summary: Yeni istasyon ekle (OPERATOR)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationInput'
+      responses:
+        '201':
+          description: İstasyon oluşturuldu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Station'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/stations/{stationId}:
+    parameters:
+      - $ref: '#/components/parameters/StationId'
+    get:
+      tags: [Stations]
+      summary: Tek istasyonun detayı
+      responses:
+        '200':
+          description: İstasyon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Station'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Stations]
+      summary: İstasyon bilgilerini güncelle (OPERATOR)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationInput'
+      responses:
+        '200':
+          description: Güncellendi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Station'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/stations/{stationId}/connectors:
+    parameters:
+      - $ref: '#/components/parameters/StationId'
+    post:
+      tags: [Connectors]
+      summary: İstasyona soket ekle (OPERATOR)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorInput'
+      responses:
+        '201':
+          description: Soket eklendi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connector'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/stations/{stationId}/tariff:
+    parameters:
+      - $ref: '#/components/parameters/StationId'
+    put:
+      tags: [Tariffs]
+      summary: İstasyonun tarifesini değiştir (OPERATOR)
+      description: |
+        Yeni fiyat sadece bundan sonra başlayan oturumları etkiler.
+        Süren oturumlar başladıkları andaki tarifenin kopyasını (tariffSnapshot) kullanır.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TariffInput'
+      responses:
+        '200':
+          description: Tarife güncellendi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tariff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/connectors/{connectorId}:
+    parameters:
+      - $ref: '#/components/parameters/ConnectorId'
+    get:
+      tags: [Connectors]
+      summary: Tek soketin durumu ve geçerli tarifesi
+      description: session-service oturum açarken soketi doğrulamak ve tarifeyi kopyalamak için bu ucu çağırır.
+      responses:
+        '200':
+          description: Soket ve tarifesi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorWithTariff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/connectors/{connectorId}/status:
+    parameters:
+      - $ref: '#/components/parameters/ConnectorId'
+    patch:
+      tags: [Connectors]
+      summary: Soketi bakıma al veya tekrar kullanıma aç (OPERATOR)
+      description: Operatör yalnızca AVAILABLE ve FAULTED arasında geçiş yapabilir. Şarj eden bir soket değiştirilemez (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [AVAILABLE, FAULTED]
+      responses:
+        '200':
+          description: Durum değişti
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Connector'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Soket şu an bir oturumda (RESERVED veya CHARGING)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    StationId:
+      name: stationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConnectorId:
+      name: connectorId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    ConnectorStatus:
+      type: string
+      description: OCPP konnektör durumlarına benzer (Available, Reserved, Occupied, Faulted)
+      enum: [AVAILABLE, RESERVED, CHARGING, FAULTED]
+
+    StationInput:
+      type: object
+      required: [name, address]
+      properties:
+        name:
+          type: string
+          example: Kampüs Otoparkı
+        address:
+          type: string
+          example: Merkez Kampüs, A Kapısı
+
+    Station:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+        tariff:
+          $ref: '#/components/schemas/Tariff'
+        connectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Connector'
+
+    ConnectorInput:
+      type: object
+      required: [code, type, powerKw]
+      properties:
+        code:
+          type: string
+          description: İstasyondaki soket etiketi
+          example: A1
+        type:
+          type: string
+          enum: [CCS2, TYPE2, CHADEMO]
+        powerKw:
+          type: number
+          minimum: 1
+          example: 50
+
+    Connector:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        stationId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        type:
+          type: string
+          enum: [CCS2, TYPE2, CHADEMO]
+        powerKw:
+          type: number
+        status:
+          $ref: '#/components/schemas/ConnectorStatus'
+
+    ConnectorWithTariff:
+      allOf:
+        - $ref: '#/components/schemas/Connector'
+        - type: object
+          properties:
+            tariff:
+              $ref: '#/components/schemas/Tariff'
+
+    TariffInput:
+      type: object
+      required: [pricePerKwh]
+      description: |
+        Türkiye'de şarj ücreti yalnızca TL/kWh alınabilir; başlatma ücreti yoktur.
+        İşgaliye bedeli (araç bağlı ama şarj olmuyorken) ilan edilmek şartıyla eklenebilir.
+      properties:
+        pricePerKwh:
+          type: number
+          minimum: 0
+          example: 9.5
+        idleFeePerMinute:
+          type: number
+          minimum: 0
+          default: 0
+          example: 2
+        idleGraceMinutes:
+          type: integer
+          minimum: 0
+          default: 10
+          example: 10
+
+    Tariff:
+      allOf:
+        - $ref: '#/components/schemas/TariffInput'
+        - type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            currency:
+              type: string
+              example: TRY
+            validFrom:
+              type: string
+              format: date-time
+
+    Error:
+      type: object
+      description: Tüm servislerde aynı hata biçimi kullanılır
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: NOT_FOUND
+            message:
+              type: string
+              example: İstasyon bulunamadı
+            correlationId:
+              type: string
+
+  responses:
+    BadRequest:
+      description: İstek eksik veya hatalı (ör. geçersiz kimlik biçimi)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token yok veya geçersiz
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Bu işlem için OPERATOR rolü gerekli
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Kayıt bulunamadı
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

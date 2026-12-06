@@ -1,0 +1,333 @@
+openapi: 3.0.3
+info:
+  title: Billing Service API
+  version: 1.0.0
+  description: |
+    Cüzdan, ön provizyon, tahsilat, iade ve faturalar.
+    Ön provizyon alma/iptal etme ve tahsilat REST ile değil, session-service'ten gelen
+    RabbitMQ komutlarıyla yapılır (billing.hold, billing.hold.cancel, billing.capture).
+    Tutarı hesaplamak için calculate-invoice fonksiyonu HTTP ile çağrılır.
+    Kesinleşen fatura değiştirilmez; düzeltme gerekirse alacak kaydı (CREDIT_NOTE) açılır.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Wallet
+  - name: Invoices
+
+paths:
+  /api/v1/wallet:
+    get:
+      tags: [Wallet]
+      summary: Cüzdan bakiyesini gör (DRIVER)
+      responses:
+        '200':
+          description: Cüzdan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/wallet/top-up:
+    post:
+      tags: [Wallet]
+      summary: Cüzdana simüle bakiye yükle (DRIVER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: number
+                  minimum: 1
+                  maximum: 5000
+                  example: 250
+      responses:
+        '200':
+          description: Bakiye yüklendi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/wallet/transactions:
+    get:
+      tags: [Wallet]
+      summary: Cüzdan hareketleri (DRIVER)
+      description: Yükleme, bloke etme, tahsilat ve iade hareketleri; en yeni önce.
+      responses:
+        '200':
+          description: Hareket listesi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WalletTransaction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/invoices:
+    get:
+      tags: [Invoices]
+      summary: Faturaları listele
+      description: DRIVER kendi faturalarını, OPERATOR tümünü görür.
+      parameters:
+        - name: sessionId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Fatura listesi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/invoices/{invoiceId}:
+    parameters:
+      - name: invoiceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Invoices]
+      summary: Fatura detayı
+      responses:
+        '200':
+          description: Fatura
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Wallet:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        balance:
+          type: number
+          description: Kullanılabilir bakiye (TRY)
+          example: 250
+        heldAmount:
+          type: number
+          description: Süren oturumlar için bloke edilmiş tutar (TRY)
+          example: 200
+        debt:
+          type: number
+          description: Tahsil edilemeyen faturalardan doğan borç (TRY)
+          example: 0
+        currency:
+          type: string
+          example: TRY
+
+    WalletTransaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: |
+            TOP_UP = bakiye yükleme, HOLD_PLACED = ön provizyon bloke edildi,
+            HOLD_CANCELLED = Saga telafisiyle provizyon iptal edildi,
+            CAPTURED = fatura tutarı tahsil edildi, RELEASED = kalan provizyon iade edildi
+          enum: [TOP_UP, HOLD_PLACED, HOLD_CANCELLED, CAPTURED, RELEASED]
+        amount:
+          type: number
+          example: 200
+        sessionId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    InvoiceLine:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [ENERGY, IDLE]
+        description:
+          type: string
+          example: 12,345 kWh x 9,50 TL
+        quantity:
+          type: number
+          example: 12.345
+        unit:
+          type: string
+          enum: [kWh, min]
+        unitPrice:
+          type: number
+          example: 9.5
+        amount:
+          type: number
+          example: 117.28
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoiceNo:
+          type: string
+          example: INV-2026-000123
+        sessionId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: |
+            PAID = tahsil edildi, FREE = 0,1 kWh altı ücretsiz kapanış,
+            PAYMENT_FAILED = tahsilat yapılamadı, borç kaydı açıldı
+          enum: [PAID, FREE, PAYMENT_FAILED]
+        stopReason:
+          type: string
+          enum: [DRIVER_STOP, OUT_OF_CREDIT, POWER_OUTAGE, CABLE_UNPLUGGED, CONNECTOR_FAULT, HEARTBEAT_TIMEOUT]
+        energyKwh:
+          type: number
+          description: Araca aktarılan enerji; mevzuat gereği faturada ayrıca gösterilir
+          example: 12.345
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceLine'
+        total:
+          type: number
+          example: 117.28
+        holdAmount:
+          type: number
+          example: 200
+        refundedAmount:
+          type: number
+          example: 82.72
+        currency:
+          type: string
+          example: TRY
+        note:
+          type: string
+          nullable: true
+          example: İstasyon kaynaklı kesinti, işgaliye bedeli alınmadı
+        creditNotes:
+          type: array
+          description: Fatura sonradan düzeltildiyse alacak kayıtları
+          items:
+            $ref: '#/components/schemas/CreditNote'
+        issuedAt:
+          type: string
+          format: date-time
+
+    CreditNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          description: Negatif tutar (iade)
+          example: -4.75
+        reason:
+          type: string
+          example: Geç gelen ölçüm düzeltmesi
+        createdAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      description: Tüm servislerde aynı hata biçimi kullanılır
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: amount 1 ile 5000 arasında olmalı
+            correlationId:
+              type: string
+
+  responses:
+    BadRequest:
+      description: İstek eksik veya hatalı
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token yok veya geçersiz
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Bu işlem için yetkin yok
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Kayıt bulunamadı
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

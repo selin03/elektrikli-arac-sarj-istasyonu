@@ -1,0 +1,422 @@
+openapi: 3.0.3
+info:
+  title: Session Service API
+  version: 1.0.0
+  description: |
+    Şarj oturumunun yaşam döngüsü ve Saga orkestratörü.
+    Oturum başlatma isteği hemen kabul edilir (202); soket ayırma, ön provizyon ve şarjı başlatma
+    adımları arka planda RabbitMQ üzerinden yürür. Arayüz oturum durumunu GET ile takip eder.
+    Bir adım başarısız olursa önceki adımlar geri alınır ve oturum CANCELLED olur;
+    hangi adımların geri alındığı "sagaSteps" alanında görünür.
+
+    Versiyonlama: GET /api/v1/sessions/{id} kısa özet (kWh + tutar) döner,
+    GET /api/v2/sessions/{id} maliyet kırılımı ve ölçüm zaman çizelgesi ekler.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Sessions
+  - name: Operator
+
+paths:
+  /api/v1/sessions:
+    post:
+      tags: [Sessions]
+      summary: Şarj oturumu başlat (DRIVER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connectorId]
+              properties:
+                connectorId:
+                  type: string
+                  format: uuid
+      responses:
+        '202':
+          description: İstek kabul edildi, Saga başladı
+          headers:
+            Location:
+              description: Oturumu takip etmek için adres
+              schema:
+                type: string
+                example: /api/v1/sessions/7c1e...
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionV1'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Sürücünün zaten süren bir oturumu var veya soket boş değil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [Sessions]
+      summary: Oturumları listele
+      description: DRIVER yalnızca kendi oturumlarını, OPERATOR tüm oturumları görür.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SessionStatus'
+      responses:
+        '200':
+          description: Oturum listesi (en yeni önce)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionV1'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Sessions]
+      summary: Oturum detayı (v1 – kWh ve tutar)
+      responses:
+        '200':
+          description: Oturum
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionV1'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v2/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Sessions]
+      summary: Oturum detayı (v2 – maliyet kırılımı ve ölçüm zaman çizelgesi)
+      responses:
+        '200':
+          description: Oturum
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionV2'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/sessions/{sessionId}/stop:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Sessions]
+      summary: Şarjı durdur (oturumun sahibi olan DRIVER)
+      responses:
+        '202':
+          description: Durdurma komutu gönderildi, oturum STOPPING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionV1'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Oturum şarj durumunda değil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/sessions/{sessionId}/interrupt:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [Operator]
+      summary: Demo için kesinti üret (OPERATOR)
+      description: |
+        session-service simülatöre "charger.interrupt" komutu gönderir; simülatör gerçek bir cihaz gibi
+        "charging.interrupted" olayını üretir. HEARTBEAT_TIMEOUT için simülatör ölçüm göndermeyi keser
+        ve oturum 30 saniye sonra kendiliğinden kesilir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [POWER_OUTAGE, CABLE_UNPLUGGED, CONNECTOR_FAULT, HEARTBEAT_TIMEOUT]
+      responses:
+        '202':
+          description: Kesinti komutu gönderildi
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Oturum şarj durumunda değil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    SessionStatus:
+      type: string
+      enum:
+        - CREATED
+        - CONNECTOR_RESERVED
+        - AUTHORIZED
+        - CHARGING
+        - STOPPING
+        - COMPLETED
+        - INTERRUPTED
+        - BILLING
+        - BILLED
+        - CANCELLED
+        - PAYMENT_FAILED
+
+    StopReason:
+      type: string
+      description: |
+        Oturumun bitiş nedeni. OCPP 2.0.1 karşılıkları: POWER_OUTAGE=PowerLoss,
+        CABLE_UNPLUGGED=EVDisconnected, CONNECTOR_FAULT=GroundFault/OvercurrentFault,
+        HEARTBEAT_TIMEOUT=EVCommunicationLost, DRIVER_STOP=Local/Remote, OUT_OF_CREDIT=LocalOutOfCredit.
+      enum: [DRIVER_STOP, OUT_OF_CREDIT, POWER_OUTAGE, CABLE_UNPLUGGED, CONNECTOR_FAULT, HEARTBEAT_TIMEOUT]
+
+    SagaStep:
+      type: object
+      description: Arayüzün başarılı ve geri alınan adımları göstermesi için
+      properties:
+        step:
+          type: string
+          enum: [RESERVE_CONNECTOR, PLACE_HOLD, START_CHARGING, RELEASE_CONNECTOR, CANCEL_HOLD]
+        result:
+          type: string
+          enum: [SUCCEEDED, FAILED, COMPENSATED]
+        message:
+          type: string
+          example: Yetersiz bakiye
+        at:
+          type: string
+          format: date-time
+
+    TariffSnapshot:
+      type: object
+      description: Oturum başladığı andaki tarifenin kopyası; fatura bu fiyattan kesilir
+      properties:
+        pricePerKwh:
+          type: number
+          example: 9.5
+        idleFeePerMinute:
+          type: number
+          example: 2
+        idleGraceMinutes:
+          type: integer
+          example: 10
+        currency:
+          type: string
+          example: TRY
+
+    SessionV1:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        stationId:
+          type: string
+          format: uuid
+        connectorId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        stopReason:
+          allOf:
+            - $ref: '#/components/schemas/StopReason'
+          nullable: true
+        failureReason:
+          type: string
+          nullable: true
+          description: Oturum CANCELLED ise hangi adımın neden başarısız olduğu
+          example: Yetersiz bakiye
+        sagaSteps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SagaStep'
+        energyKwh:
+          type: number
+          description: Şu ana kadar (veya kesinleşmiş) aktarılan enerji
+          example: 12.345
+        amount:
+          type: number
+          nullable: true
+          description: Tahsil edilen tutar (TRY); faturalanınca dolar
+          example: 117.28
+        refundedAmount:
+          type: number
+          nullable: true
+          description: Provizyondan iade edilen tutar (TRY)
+          example: 82.72
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    SessionV2:
+      allOf:
+        - $ref: '#/components/schemas/SessionV1'
+        - type: object
+          properties:
+            tariffSnapshot:
+              $ref: '#/components/schemas/TariffSnapshot'
+            costBreakdown:
+              type: object
+              properties:
+                energyKwh:
+                  type: number
+                  example: 12.345
+                energyCost:
+                  type: number
+                  example: 117.28
+                idleMinutes:
+                  type: integer
+                  example: 0
+                idleCost:
+                  type: number
+                  example: 0
+                total:
+                  type: number
+                  example: 117.28
+                holdAmount:
+                  type: number
+                  description: Başta bloke edilen ön provizyon
+                  example: 200
+                refundedAmount:
+                  type: number
+                  example: 82.72
+                note:
+                  type: string
+                  example: İstasyon kaynaklı kesinti, işgaliye bedeli alınmadı
+            meterTimeline:
+              type: array
+              description: Simülatörden gelen ölçümler (seqNo sırasıyla)
+              items:
+                type: object
+                properties:
+                  seqNo:
+                    type: integer
+                    example: 7
+                  meterWh:
+                    type: integer
+                    description: Kümülatif sayaç değeri (Wh)
+                    example: 4820
+                  timestamp:
+                    type: string
+                    format: date-time
+
+    Error:
+      type: object
+      description: Tüm servislerde aynı hata biçimi kullanılır
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: CONNECTOR_NOT_AVAILABLE
+            message:
+              type: string
+              example: Soket şu anda kullanımda
+            correlationId:
+              type: string
+
+  responses:
+    BadRequest:
+      description: İstek eksik veya hatalı (ör. geçersiz soket kimliği)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token yok veya geçersiz
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Bu işlem için yetkin yok (yanlış rol veya başkasının oturumu)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Kayıt bulunamadı
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

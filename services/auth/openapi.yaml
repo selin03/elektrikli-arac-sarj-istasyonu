@@ -1,0 +1,179 @@
+openapi: 3.0.3
+info:
+  title: Auth Service API
+  version: 1.0.0
+  description: |
+    Kullanıcı kaydı, girişi ve JWT üretimi.
+    Roller: DRIVER (sürücü) ve OPERATOR (işletmeci).
+    Tüm istekler API Gateway üzerinden gelir.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+
+tags:
+  - name: Auth
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Yeni sürücü hesabı oluştur
+      description: Kayıt olan herkes DRIVER rolüyle başlar. OPERATOR hesabı sistemde hazır gelir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Hesap oluşturuldu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Bu e-posta ile kayıtlı bir hesap zaten var
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Giriş yap ve token al
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Giriş başarılı
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Giriş yapmış kullanıcının bilgileri
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Kullanıcı bilgileri
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email:
+          type: string
+          format: email
+          example: ayse@example.com
+        password:
+          type: string
+          minLength: 6
+          example: gizli123
+        fullName:
+          type: string
+          example: Ayşe Yılmaz
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: ayse@example.com
+        password:
+          type: string
+          example: gizli123
+
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Sonraki isteklerde "Authorization Bearer" başlığıyla gönderilir
+        expiresIn:
+          type: integer
+          description: Token'ın geçerlilik süresi (saniye)
+          example: 3600
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        role:
+          type: string
+          enum: [DRIVER, OPERATOR]
+        createdAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      description: Tüm servislerde aynı hata biçimi kullanılır
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: email alanı zorunludur
+            correlationId:
+              type: string
+              example: 3f2b9c1e-8a4d-4b7e-9f1a-2c6d8e0b5a7f
+
+  responses:
+    BadRequest:
+      description: İstek eksik veya hatalı
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token yok, geçersiz ya da e-posta/şifre yanlış
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

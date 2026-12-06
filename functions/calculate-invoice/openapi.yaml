@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: calculate-invoice (Serverless Function)
+  version: 1.0.0
+  description: |
+    Durumsuz (stateless) fatura hesaplama fonksiyonu. Veritabanı yoktur, hiçbir şey saklamaz:
+    aynı girdi her zaman aynı çıktıyı verir. Yalnızca billing-service tarafından iç ağdan çağrılır,
+    API Gateway'e açık değildir.
+
+    Hesaplama kuralları:
+    1. Enerji bedeli = kWh × pricePerKwh. Enerji Wh cinsinden gelir, kWh'ye çevrilir.
+    2. Enerji 0,1 kWh'nin (100 Wh) altındaysa ücret alınmaz: status FREE, total 0.
+    3. İşgaliye bedeli = max(0, yukarı yuvarlanmış idleMinutes − idleGraceMinutes) × idleFeePerMinute.
+    4. İstasyon kaynaklı kesintide (POWER_OUTAGE, CONNECTOR_FAULT, HEARTBEAT_TIMEOUT) ve
+       OUT_OF_CREDIT durumunda işgaliye bedeli alınmaz. DRIVER_STOP ve CABLE_UNPLUGGED'da normal tarife uygulanır.
+       (Bu kural değiştirilebilir bir varsayımdır; Türkiye'de başlatma ücreti alınamadığı için
+       ilk plandaki "başlangıç ücreti alınmaz" kuralının yerine konmuştur.)
+    5. Başlatma veya sabit ücret yoktur (EPDK, 23 Mart 2026).
+    6. Tutarlar kuruşa (2 ondalık) yuvarlanır.
+
+servers:
+  - url: http://calculate-invoice:8080
+    description: Docker iç ağı (yalnızca billing-service erişir)
+
+paths:
+  /calculate:
+    post:
+      summary: Fatura tutarını hesapla
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateRequest'
+            examples:
+              kesintiliOturum:
+                summary: Elektrik kesintisiyle yarıda kalan oturum
+                value:
+                  energyWh: 12345
+                  idleMinutes: 0
+                  stopReason: POWER_OUTAGE
+                  tariff:
+                    pricePerKwh: 9.5
+                    idleFeePerMinute: 2
+                    idleGraceMinutes: 10
+                    currency: TRY
+      responses:
+        '200':
+          description: Hesaplanan fatura
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculateResponse'
+              example:
+                status: CHARGED
+                energyKwh: 12.345
+                lines:
+                  - type: ENERGY
+                    description: 12,345 kWh x 9,50 TL
+                    quantity: 12.345
+                    unit: kWh
+                    unitPrice: 9.5
+                    amount: 117.28
+                total: 117.28
+                currency: TRY
+                note: İstasyon kaynaklı kesinti, işgaliye bedeli alınmadı
+        '400':
+          description: Girdi eksik veya hatalı
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    CalculateRequest:
+      type: object
+      required: [energyWh, stopReason, tariff]
+      properties:
+        energyWh:
+          type: integer
+          minimum: 0
+          description: Kesinleşmiş enerji (son sayaç − ilk sayaç), Wh
+          example: 12345
+        idleMinutes:
+          type: number
+          minimum: 0
+          default: 0
+          description: Araç bağlı ama enerji çekmezken geçen süre
+          example: 0
+        stopReason:
+          type: string
+          enum: [DRIVER_STOP, OUT_OF_CREDIT, POWER_OUTAGE, CABLE_UNPLUGGED, CONNECTOR_FAULT, HEARTBEAT_TIMEOUT]
+        tariff:
+          type: object
+          description: Oturum başındaki tarifenin kopyası (tariffSnapshot)
+          required: [pricePerKwh]
+          properties:
+            pricePerKwh:
+              type: number
+              minimum: 0
+            idleFeePerMinute:
+              type: number
+              minimum: 0
+              default: 0
+            idleGraceMinutes:
+              type: integer
+              minimum: 0
+              default: 0
+            currency:
+              type: string
+              default: TRY
+
+    CalculateResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          description: CHARGED = ücret çıktı, FREE = 0,1 kWh altı, ücretsiz
+          enum: [CHARGED, FREE]
+        energyKwh:
+          type: number
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum: [ENERGY, IDLE]
+              description:
+                type: string
+              quantity:
+                type: number
+              unit:
+                type: string
+                enum: [kWh, min]
+              unitPrice:
+                type: number
+              amount:
+                type: number
+        total:
+          type: number
+        currency:
+          type: string
+        note:
+          type: string
+          nullable: true
+
+    Error:
+      type: object
+      description: Tüm servislerde aynı hata biçimi kullanılır
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: energyWh negatif olamaz
+            correlationId:
+              type: string

@@ -1,0 +1,190 @@
+openapi: 3.0.3
+info:
+  title: Telemetry Service API
+  version: 1.0.0
+  description: |
+    Şarj cihazından gelen enerji ölçümlerini saklar ve oturum başına kesin enerjiyi hesaplar.
+    Ölçümler REST ile değil, RabbitMQ'daki "energy.meter" olaylarıyla gelir.
+    Her ölçüm OCPP 2.0.1'deki gibi kümülatif sayaç değeri (meterWh) ve artan sıra numarası (seqNo) taşır.
+    (sessionId, seqNo) çifti tekildir: aynı ölçüm iki kez gelirse ikincisi yok sayılır.
+    Ölçümler değiştirilmeden saklanır; enerji her zaman ölçümlerden hesaplanır.
+
+    Kim çağırır: session-service (faturalama anında kesin enerji ve v2 zaman çizelgesi için)
+    ve gateway üzerinden OPERATOR. Sürücü ölçümlerini session-service'in v2 ucundan görür.
+
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Telemetry
+
+paths:
+  /api/v1/telemetry/sessions/{sessionId}/energy:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Telemetry]
+      summary: Oturumun şu ana kadarki (veya kesinleşmiş) enerjisi
+      description: |
+        Enerji = en büyük seqNo'lu ölçümün meterWh değeri − ilk ölçümün meterWh değeri.
+        Arada kaybolan bir ölçüm sonucu değiştirmez, çünkü değerler kümülatiftir.
+      responses:
+        '200':
+          description: Enerji özeti
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergySummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/telemetry/sessions/{sessionId}/readings:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      tags: [Telemetry]
+      summary: Oturumun tüm ölçümleri (seqNo sırasıyla)
+      responses:
+        '200':
+          description: Ölçüm listesi
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeterReading'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    MeterReading:
+      type: object
+      description: energy.meter olayının saklanmış hali
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        seqNo:
+          type: integer
+          description: Oturum içinde 1'den başlayıp artan sıra numarası
+          example: 7
+        meterWh:
+          type: integer
+          description: Kümülatif sayaç değeri (Wh)
+          example: 4820
+        powerKw:
+          type: number
+          description: O anki şarj gücü
+          example: 48.5
+        offline:
+          type: boolean
+          description: Ölçüm geç geldiyse (bağlantı kopukken oluşmuşsa) true
+          example: false
+        timestamp:
+          type: string
+          format: date-time
+          description: Ölçümün cihazda oluştuğu an
+        receivedAt:
+          type: string
+          format: date-time
+          description: Ölçümün sisteme ulaştığı an
+
+    EnergySummary:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        firstMeterWh:
+          type: integer
+          example: 120000
+        lastMeterWh:
+          type: integer
+          example: 132345
+        lastSeqNo:
+          type: integer
+          example: 25
+        readingCount:
+          type: integer
+          description: Gelen ölçüm sayısı (lastSeqNo'dan küçükse arada kayıp var demektir)
+          example: 24
+        energyKwh:
+          type: number
+          example: 12.345
+        lastReadingAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      description: Tüm servislerde aynı hata biçimi kullanılır
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: NOT_FOUND
+            message:
+              type: string
+              example: Bu oturum için ölçüm yok
+            correlationId:
+              type: string
+
+  responses:
+    BadRequest:
+      description: Geçersiz oturum kimliği
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token yok veya geçersiz
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Bu uç yalnızca OPERATOR rolü ve servisler içindir
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Bu oturum için ölçüm yok
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
