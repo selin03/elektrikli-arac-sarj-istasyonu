@@ -19,10 +19,12 @@ function toTariff(row) {
   if (!row) return null;
   return {
     id: row.id,
-    pricePerKwh: Number(row.price_per_kwh),
+    acPricePerKwh: Number(row.ac_price_per_kwh),
+    dcPricePerKwh: Number(row.dc_price_per_kwh),
     idleFeePerMinute: Number(row.idle_fee_per_minute),
     idleGraceMinutes: row.idle_grace_minutes,
     currency: row.currency,
+    priceSource: row.price_source,
     validFrom: row.valid_from,
   };
 }
@@ -56,6 +58,7 @@ async function loadStation(stationId) {
   return {
     id: s.id,
     name: s.name,
+    operator: s.operator,
     address: s.address,
     city: s.city,
     latitude: s.latitude,
@@ -103,6 +106,7 @@ router.get('/stations', async (req, res, next) => {
     res.json(st.rows.map((s) => ({
       id: s.id,
       name: s.name,
+      operator: s.operator,
       address: s.address,
       city: s.city,
       latitude: s.latitude,
@@ -128,15 +132,19 @@ router.get('/cities', async (req, res, next) => {
 // POST /api/v1/stations (OPERATOR) -> 201
 router.post('/stations', async (req, res, next) => {
   try {
-    const { name, address, city, latitude, longitude } = req.body || {};
+    const { name, operator, address, city, latitude, longitude } = req.body || {};
     if (!name || !address) return sendError(req, res, 400, 'VALIDATION_ERROR', 'name ve address zorunlu');
     const r = await pool.query(
-      `INSERT INTO stations (name, address, city, latitude, longitude, source)
-       VALUES ($1, $2, $3, $4, $5, 'operatör paneli') RETURNING id`,
-      [name, address, city || null, latitude ?? null, longitude ?? null]
+      `INSERT INTO stations (name, operator, address, city, latitude, longitude, source)
+       VALUES ($1, $2, $3, $4, $5, $6, 'operatör paneli') RETURNING id`,
+      [name, operator || null, address, city || null, latitude ?? null, longitude ?? null]
     );
-    // Yeni istasyona varsayılan tarife: operatör sonra değiştirebilir
-    await pool.query('INSERT INTO tariffs (station_id, price_per_kwh) VALUES ($1, 0)', [r.rows[0].id]);
+    // Yeni istasyona varsayılan tarife (AC 0 / DC 0): operatör sonra fiyatı girer
+    await pool.query(
+      `INSERT INTO tariffs (station_id, ac_price_per_kwh, dc_price_per_kwh, price_source)
+       VALUES ($1, 0, 0, 'operatör paneli')`,
+      [r.rows[0].id]
+    );
     res.status(201).json(await loadStation(r.rows[0].id));
   } catch (err) { next(err); }
 });
@@ -191,16 +199,19 @@ router.post('/stations/:stationId/connectors', async (req, res, next) => {
 // tariffSnapshot kopyasını kullandığı için etkilenmez [11].
 router.put('/stations/:stationId/tariff', async (req, res, next) => {
   try {
-    const { pricePerKwh, idleFeePerMinute = 0, idleGraceMinutes = 10 } = req.body || {};
-    if (!(Number(pricePerKwh) >= 0) || !(Number(idleFeePerMinute) >= 0) || !(Number.isInteger(idleGraceMinutes) && idleGraceMinutes >= 0)) {
-      return sendError(req, res, 400, 'VALIDATION_ERROR', 'pricePerKwh, idleFeePerMinute >= 0 ve idleGraceMinutes tam sayı olmalı');
+    const { acPricePerKwh, dcPricePerKwh, idleFeePerMinute = 0, idleGraceMinutes = 10 } = req.body || {};
+    if (!(Number(acPricePerKwh) >= 0) || !(Number(dcPricePerKwh) >= 0) || !(Number(idleFeePerMinute) >= 0)
+        || !(Number.isInteger(idleGraceMinutes) && idleGraceMinutes >= 0)) {
+      return sendError(req, res, 400, 'VALIDATION_ERROR',
+        'acPricePerKwh, dcPricePerKwh, idleFeePerMinute >= 0 ve idleGraceMinutes tam sayı olmalı');
     }
     const st = await pool.query('SELECT id FROM stations WHERE id = $1', [req.params.stationId]);
     if (!st.rows[0]) return sendError(req, res, 404, 'NOT_FOUND', 'İstasyon bulunamadı');
     const r = await pool.query(
-      `INSERT INTO tariffs (station_id, price_per_kwh, idle_fee_per_minute, idle_grace_minutes)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [req.params.stationId, pricePerKwh, idleFeePerMinute, idleGraceMinutes]
+      `INSERT INTO tariffs (station_id, ac_price_per_kwh, dc_price_per_kwh,
+                            idle_fee_per_minute, idle_grace_minutes, price_source)
+       VALUES ($1, $2, $3, $4, $5, 'operatör paneli') RETURNING *`,
+      [req.params.stationId, acPricePerKwh, dcPricePerKwh, idleFeePerMinute, idleGraceMinutes]
     );
     res.json(toTariff(r.rows[0]));
   } catch (err) { next(err); }
@@ -214,7 +225,11 @@ router.get('/connectors/:connectorId', async (req, res, next) => {
   try {
     const r = await pool.query('SELECT * FROM connectors WHERE id = $1', [req.params.connectorId]);
     if (!r.rows[0]) return sendError(req, res, 404, 'NOT_FOUND', 'Soket bulunamadı');
-    res.json({ ...toConnector(r.rows[0]), tariff: await currentTariff(r.rows[0].station_id) });
+    const c = r.rows[0];
+    const tariff = await currentTariff(c.station_id);
+    // Bu soketin tipine göre geçerli fiyat: Type 2 = AC, CCS2/CHAdeMO = DC
+    const pricePerKwh = c.type === 'TYPE2' ? tariff.acPricePerKwh : tariff.dcPricePerKwh;
+    res.json({ ...toConnector(c), tariff: { ...tariff, pricePerKwh } });
   } catch (err) { next(err); }
 });
 

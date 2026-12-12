@@ -39,12 +39,46 @@ const TYPE_MAP = {
   2: 'CHADEMO',
 };
 
-// Kaynakta fiyat olmadığı için varsayılan tarife (VARSAYIM, raporda belirtilecek).
-// Sadece TL/kWh + işgaliye; başlatma ücreti yok (EPDK, RG 33202).
-const DEFAULT_TARIFF = {
-  AC: { pricePerKwh: 9.5, idleFeePerMinute: 1, idleGraceMinutes: 30 },
-  DC: { pricePerKwh: 13.5, idleFeePerMinute: 3, idleGraceMinutes: 10 },
+// Resmi operatör tarifeleri (elle topladığımız dosya)
+const TARIFFS = require('../seed/operator-tariffs.json');
+const byOperator = new Map(TARIFFS.operators.map((o) => [o.ocmOperatorId, o]));
+
+// Medyan: sayıları sırala, ortadakini al (çift sayıda ise ortadaki ikisinin ortalaması)
+function median(nums) {
+  const s = [...nums].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+// Eksik fiyatlar için AC ve DC ayrı gruplarda medyan (literatür: gruba göre medyan).
+// Güç sınıfına göre ayırmıyoruz: sadece ZES güce göre fiyat yayımlıyor, gruplar tek değere düşerdi.
+const MEDIAN = {
+  ac: median(TARIFFS.operators.map((o) => o.ac)),
+  dc: median(TARIFFS.operators.map((o) => o.dc)),
 };
+
+// Bir istasyonun tarifesini bulur: operatörün resmi fiyatı varsa onu, yoksa medyanı kullanır.
+// İşgaliye bedeli ancak ilan edilmişse alınabilir (EPDK); ilan edilmemişse 0.
+function tariffFor(operatorId, connectors) {
+  const op = byOperator.get(operatorId);
+  if (!op) {
+    return {
+      acPricePerKwh: MEDIAN.ac, dcPricePerKwh: MEDIAN.dc,
+      idleFeePerMinute: 0, idleGraceMinutes: 0,
+      priceSource: `doldurulmuş: ${TARIFFS.operators.length} resmi tarifenin AC/DC medyanı`,
+    };
+  }
+  // ZES gibi: 180 kW ve üstü DC soketi olan istasyonda yüksek güç fiyatı
+  const highPower = op.dcHighPower && connectors.some((c) => c.type !== 'TYPE2' && c.powerKw >= op.dcHighPower.minKw);
+  return {
+    acPricePerKwh: op.ac,
+    dcPricePerKwh: highPower ? op.dcHighPower.price : op.dc,
+    idleFeePerMinute: op.idleFeePerMinute, idleGraceMinutes: op.idleGraceMinutes,
+    priceSource: `resmi tarife: ${op.name} (${op.source}, erişim ${TARIFFS.accessDate})`,
+  };
+}
+
+// Operatör numarası -> adı; main() içinde Open Charge Map referans verisinden doldurulur
+const operatorNames = new Map();
 
 async function getJson(url) {
   for (let attempt = 1; ; attempt++) {
@@ -88,20 +122,24 @@ function toSeed(p) {
   }
   if (connectors.length === 0) return null;
 
-  const isDc = connectors.some((c) => c.type !== 'TYPE2');
   return {
     name: a.Title.trim(),
+    operator: operatorNames.get(p.OperatorID) || 'Bilinmeyen operatör',
     address: [a.AddressLine1, a.Town].filter(Boolean).join(', '),
     city,
     latitude: a.Latitude,
     longitude: a.Longitude,
-    source: `Open Charge Map, OCM #${p.ID}, ${PROVIDERS[p.DataProviderID]}, erişim ${ACCESS_DATE}; tarife varsayım`,
-    tariff: isDc ? DEFAULT_TARIFF.DC : DEFAULT_TARIFF.AC,
+    source: `Open Charge Map, OCM #${p.ID}, ${PROVIDERS[p.DataProviderID]}, erişim ${ACCESS_DATE}`,
+    tariff: tariffFor(p.OperatorID, connectors),
     connectors,
   };
 }
 
 async function main() {
+  // Operatör numarası -> adı (Open Charge Map referans verisi)
+  const ref = await getJson('https://raw.githubusercontent.com/openchargemap/ocm-export/main/data/referencedata.json');
+  for (const o of ref.Operators) operatorNames.set(o.ID, o.Title);
+
   // 1) Türkiye klasöründeki TÜM dosyaların listesi (git ağacı; klasör listesi 1000 ile sınırlı olduğu için)
   const dataDir = await getJson(`${REPO}/contents/data`);
   const tr = dataDir.find((d) => d.name === 'TR');
@@ -132,6 +170,8 @@ async function main() {
   for (const s of chosen) perCity[s.city] = (perCity[s.city] || 0) + 1;
   console.log(`\nMarmara Bölgesi'nden ${chosen.length} istasyon yazıldı: ${out}`);
   for (const [city, n] of Object.entries(perCity)) console.log(`  ${city}: ${n}`);
+  const official = chosen.filter((s) => s.tariff.priceSource.startsWith('resmi')).length;
+  console.log(`Fiyat: ${official} istasyon resmi tarife, ${chosen.length - official} istasyon AC/DC medyanı (doldurulmuş)`);
 }
 
 main().catch((err) => {

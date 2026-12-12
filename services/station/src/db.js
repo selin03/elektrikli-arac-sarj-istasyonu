@@ -13,18 +13,21 @@ async function initDb() {
       name       TEXT NOT NULL,
       address    TEXT NOT NULL,
       city       TEXT,
+      operator   TEXT,            -- istasyonun işletmecisi (ör. Eşarj, ZES)
       latitude   DOUBLE PRECISION,
       longitude  DOUBLE PRECISION,
       source     TEXT,            -- verinin nereden geldiği (gerçek veri için kaynak)
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
 
-    -- Tarife: sadece kWh fiyatı + işgaliye bedeli. Başlatma ücreti YOK (EPDK, RG 33202) [13].
+    -- Tarife: AC ve DC için ayrı kWh fiyatı + işgaliye bedeli. Başlatma ücreti YOK (EPDK, RG 33202) [13].
     -- Eski tarifeler silinmez; en son valid_from tarihli kayıt geçerli tarifedir.
     CREATE TABLE IF NOT EXISTS tariffs (
       id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       station_id          UUID NOT NULL REFERENCES stations(id),
-      price_per_kwh       NUMERIC(10,2) NOT NULL CHECK (price_per_kwh >= 0),
+      ac_price_per_kwh    NUMERIC(10,2) NOT NULL CHECK (ac_price_per_kwh >= 0),
+      dc_price_per_kwh    NUMERIC(10,2) NOT NULL CHECK (dc_price_per_kwh >= 0),
+      price_source        TEXT,         -- "resmi tarife: ..." veya "doldurulmuş: ... medyanı"
       idle_fee_per_minute NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (idle_fee_per_minute >= 0),
       idle_grace_minutes  INTEGER NOT NULL DEFAULT 10 CHECK (idle_grace_minutes >= 0),
       currency            TEXT NOT NULL DEFAULT 'TRY',
@@ -68,15 +71,17 @@ async function seedStations() {
     await client.query('BEGIN');
     for (const s of stations) {
       const st = await client.query(
-        `INSERT INTO stations (name, address, city, latitude, longitude, source)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [s.name, s.address, s.city, s.latitude, s.longitude, s.source]
+        `INSERT INTO stations (name, operator, address, city, latitude, longitude, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [s.name, s.operator, s.address, s.city, s.latitude, s.longitude, s.source]
       );
       const stationId = st.rows[0].id;
       await client.query(
-        `INSERT INTO tariffs (station_id, price_per_kwh, idle_fee_per_minute, idle_grace_minutes)
-         VALUES ($1, $2, $3, $4)`,
-        [stationId, s.tariff.pricePerKwh, s.tariff.idleFeePerMinute, s.tariff.idleGraceMinutes]
+        `INSERT INTO tariffs (station_id, ac_price_per_kwh, dc_price_per_kwh,
+                              idle_fee_per_minute, idle_grace_minutes, price_source)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [stationId, s.tariff.acPricePerKwh, s.tariff.dcPricePerKwh,
+         s.tariff.idleFeePerMinute, s.tariff.idleGraceMinutes, s.tariff.priceSource]
       );
       for (const c of s.connectors) {
         await client.query(

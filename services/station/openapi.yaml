@@ -294,6 +294,9 @@ components:
         name:
           type: string
           example: Kampüs Otoparkı
+        operator:
+          type: string
+          example: ZES
         address:
           type: string
           example: Merkez Kampüs, A Kapısı
@@ -315,6 +318,10 @@ components:
           format: uuid
         name:
           type: string
+        operator:
+          type: string
+          description: İstasyonun işletmecisi (Open Charge Map'ten)
+          example: ZES
         address:
           type: string
         city:
@@ -374,19 +381,33 @@ components:
         - type: object
           properties:
             tariff:
-              $ref: '#/components/schemas/Tariff'
+              allOf:
+                - $ref: '#/components/schemas/Tariff'
+                - type: object
+                  properties:
+                    pricePerKwh:
+                      type: number
+                      description: Bu soketin tipine göre geçerli fiyat (Type 2 = AC, CCS2/CHAdeMO = DC)
+                      example: 12.99
 
     TariffInput:
       type: object
-      required: [pricePerKwh]
+      required: [acPricePerKwh, dcPricePerKwh]
       description: |
         Türkiye'de şarj ücreti yalnızca TL/kWh alınabilir; başlatma ücreti yoktur.
         İşgaliye bedeli (araç bağlı ama şarj olmuyorken) ilan edilmek şartıyla eklenebilir.
+        Operatörler AC ve DC soketler için ayrı fiyat yayımladığı için iki fiyat tutulur.
       properties:
-        pricePerKwh:
+        acPricePerKwh:
           type: number
           minimum: 0
-          example: 9.5
+          description: AC (Type 2) soketlerde TL/kWh
+          example: 10.99
+        dcPricePerKwh:
+          type: number
+          minimum: 0
+          description: DC (CCS2, CHAdeMO) soketlerde TL/kWh
+          example: 12.99
         idleFeePerMinute:
           type: number
           minimum: 0
@@ -409,6 +430,12 @@ components:
             currency:
               type: string
               example: TRY
+            priceSource:
+              type: string
+              description: |
+                Fiyatın kaynağı: operatörün resmi tarifesi, resmi tarifelerin AC/DC medyanıyla
+                doldurulmuş değer veya operatör panelinden girilen fiyat.
+              example: "resmi tarife: ZES (https://zes.net/tr/fiyatlandirma, erişim 2026-12-12)"
             validFrom:
               type: string
               format: date-time

@@ -1,0 +1,118 @@
+{
+  "accessDate": "2026-12-12",
+  "rangeRule": "Aralık verilen fiyatlarda üst değer alınmıştır (alt değer indirimli lokasyonlar içindir).",
+  "idleRule": "İşgaliye bedeli 'ücretsiz dakika + dakika başı ücret' biçimine çevrilmiştir; bedel belirtilmemişse 0 alınmıştır.",
+  "operators": [
+    {
+      "ocmOperatorId": 70,
+      "name": "Eşarj",
+      "source": "https://esarj.com/fiyatlandirma",
+      "ac": 9.90,
+      "dc": 14.90,
+      "idleFeePerMinute": 1.67,
+      "idleGraceMinutes": 120,
+      "idleNote": "120 dk sonra her 60 dk için 100 TL -> 100/60 = 1,67 TL/dk"
+    },
+    {
+      "ocmOperatorId": 3807,
+      "name": "Otopriz",
+      "source": "https://otopriz.com.tr/uyelik-ve-tarifeler",
+      "ac": 9.90,
+      "dc": 13.90,
+      "idleFeePerMinute": 5,
+      "idleGraceMinutes": 15,
+      "idleNote": "Şarj bittikten 15 dk sonra 5 TL/dk; AC 7,92-9,90, DC 9,73-13,90"
+    },
+    {
+      "ocmOperatorId": 3323,
+      "name": "ZES",
+      "source": "https://zes.net/tr/fiyatlandirma",
+      "ac": 10.99,
+      "dc": 12.99,
+      "dcHighPower": { "minKw": 180, "price": 16.49 },
+      "idleFeePerMinute": 10,
+      "idleGraceMinutes": 15,
+      "idleNote": "15 dk sonra her 15 dk için 150 TL -> 150/15 = 10 TL/dk"
+    },
+    {
+      "ocmOperatorId": 3602,
+      "name": "Powerşarj",
+      "source": "https://powersarj.com/fiyatlandirma/",
+      "ac": 9.90,
+      "dc": 10.90,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Sitede belirtilmemiş"
+    },
+    {
+      "ocmOperatorId": 3712,
+      "name": "Trugo",
+      "source": "https://trugo.com.tr/price",
+      "ac": 9.95,
+      "dc": 14.98,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Sitede belirtilmemiş; DC 12,00-14,98"
+    },
+    {
+      "ocmOperatorId": 3603,
+      "name": "WAT Mobilite",
+      "source": "https://www.watmobilite.com/cozumler/kamusal-alanlar",
+      "ac": 10.99,
+      "dc": 14.49,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Sitede belirtilmemiş; AC 9,99-10,99, DC 11,99-14,49"
+    },
+    {
+      "ocmOperatorId": 3717,
+      "name": "Tora Şarj",
+      "source": "https://torasarj.com/fiyatlar/",
+      "ac": 9.99,
+      "dc": 13.49,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Tutar sitede yok, uygulamada bildiriliyor"
+    },
+    {
+      "ocmOperatorId": 3600,
+      "name": "OnCharge",
+      "source": "https://oncharge.com.tr/fiyatlar",
+      "ac": 9.99,
+      "dc": 13.50,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Şu an bekleme ücreti alınmıyor"
+    },
+    {
+      "ocmOperatorId": 3561,
+      "name": "Şarjon",
+      "source": "https://sarjon.com.tr/fiyatlar/",
+      "ac": 10.99,
+      "dc": 13.99,
+      "idleFeePerMinute": 2,
+      "idleGraceMinutes": 15,
+      "idleNote": "15 dk sonra 2 TL/dk; DC-1 11,99, DC-2 13,99"
+    },
+    {
+      "ocmOperatorId": 3753,
+      "name": "Astor Şarj",
+      "source": "https://astorsarj.com.tr/",
+      "ac": 8.99,
+      "dc": 10.90,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Sitede 0,00 TL/dk"
+    },
+    {
+      "ocmOperatorId": 3871,
+      "name": "5 Şarj",
+      "source": "https://5sarj.com/tr/fiyatlandirma",
+      "ac": 8.99,
+      "dc": 15.90,
+      "idleFeePerMinute": 0,
+      "idleGraceMinutes": 0,
+      "idleNote": "Ek bedel uygulanabilir denmiş, tutar belirtilmemiş"
+    }
+  ]
+}
