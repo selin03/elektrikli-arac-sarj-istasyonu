@@ -1,0 +1,133 @@
+# Elektrikli Araç Şarj İstasyonu - tüm sistem
+# Çalıştırmak için:  docker compose up -d
+#
+# Şimdilik sadece altyapı var: her servis için ayrı bir PostgreSQL ve ortak RabbitMQ.
+# Servisler (auth, station, session, ...) yazıldıkça bu dosyaya eklenecek.
+#
+# Not: Şifreler sadece kendi bilgisayarımızda geliştirme içindir.
+
+services:
+
+  # ---------- Mesaj kuyruğu ----------
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"     # servislerin bağlandığı port (AMQP)
+      - "15672:15672"   # yönetim paneli: http://localhost:15672
+    environment:
+      RABBITMQ_DEFAULT_USER: ev
+      RABBITMQ_DEFAULT_PASS: ev_pass
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------- Veritabanları: her servisin kendisine ait ----------
+  auth-db:
+    image: postgres:17-alpine
+    container_name: auth-db
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: auth_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+    healthcheck: &pg-health
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  station-db:
+    image: postgres:17-alpine
+    container_name: station-db
+    environment:
+      POSTGRES_DB: station_db
+      POSTGRES_USER: station
+      POSTGRES_PASSWORD: station_pass
+    ports:
+      - "5434:5432"
+    volumes:
+      - station-db-data:/var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  session-db:
+    image: postgres:17-alpine
+    container_name: session-db
+    environment:
+      POSTGRES_DB: session_db
+      POSTGRES_USER: session
+      POSTGRES_PASSWORD: session_pass
+    ports:
+      - "5435:5432"
+    volumes:
+      - session-db-data:/var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  billing-db:
+    image: postgres:17-alpine
+    container_name: billing-db
+    environment:
+      POSTGRES_DB: billing_db
+      POSTGRES_USER: billing
+      POSTGRES_PASSWORD: billing_pass
+    ports:
+      - "5436:5432"
+    volumes:
+      - billing-db-data:/var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  telemetry-db:
+    image: postgres:17-alpine
+    container_name: telemetry-db
+    environment:
+      POSTGRES_DB: telemetry_db
+      POSTGRES_USER: telemetry
+      POSTGRES_PASSWORD: telemetry_pass
+    ports:
+      - "5437:5432"
+    volumes:
+      - telemetry-db-data:/var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  # ---------- Tek giriş kapısı ----------
+  # Dışarıya (tarayıcıya) açık olan tek servis budur: http://localhost:8080
+  api-gateway:
+    build: ./services/gateway
+    container_name: api-gateway
+    environment:
+      JWT_SECRET: dev-jwt-secret-degistir   # auth-service ile aynı olmalı
+      AUTH_URL: http://auth-service:3001
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+
+  # ---------- Servisler ----------
+  # Servislerin portları dışarı açık değil; sadece gateway üzerinden ulaşılır.
+  auth-service:
+    build: ./services/auth
+    container_name: auth-service
+    environment:
+      DATABASE_URL: postgres://auth:auth_pass@auth-db:5432/auth_db
+      JWT_SECRET: dev-jwt-secret-degistir
+      SEED_OPERATOR_EMAIL: operator@sarj.local
+      SEED_OPERATOR_PASSWORD: operator123
+    depends_on:
+      auth-db:
+        condition: service_healthy
+
+# Konteyner silinse bile verinin kaybolmaması için kalıcı alanlar
+volumes:
+  rabbitmq-data:
+  auth-db-data:
+  station-db-data:
+  session-db-data:
+  billing-db-data:
+  telemetry-db-data:
