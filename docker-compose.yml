@@ -137,6 +137,13 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # ---------- Serverless fonksiyon ----------
+  # Durumsuz fatura hesabı. Dışarıya port AÇILMAZ; sadece billing-service iç ağdan çağırır:
+  # http://calculate-invoice:8080/calculate
+  calculate-invoice:
+    build: ./functions/calculate-invoice
+    container_name: calculate-invoice
+
 # Konteyner silinse bile verinin kaybolmaması için kalıcı alanlar
 volumes:
   rabbitmq-data:
