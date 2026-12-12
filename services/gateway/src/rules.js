@@ -22,6 +22,7 @@ const rules = [
   { method: 'POST', path: /^\/api\/v1\/stations(\/.*)?$/, target: S.station, roles: ['OPERATOR'] },
   { method: 'PUT', path: /^\/api\/v1\/stations\/.+$/, target: S.station, roles: ['OPERATOR'] },
   { method: 'GET', path: /^\/api\/v1\/connectors\/[^/]+$/, target: S.station, roles: 'ANY' },
+  { method: 'GET', path: /^\/api\/v1\/cities$/, target: S.station, roles: 'ANY' },
   { method: 'PATCH', path: /^\/api\/v1\/connectors\/[^/]+\/status$/, target: S.station, roles: ['OPERATOR'] },
 
   // session (v1 ve v2)

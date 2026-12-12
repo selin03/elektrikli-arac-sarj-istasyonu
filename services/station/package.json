@@ -1,0 +1,14 @@
+{
+  "name": "station-service",
+  "version": "1.0.0",
+  "description": "İstasyon, soket ve tarife yönetimi; Saga'da soket ayırma",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

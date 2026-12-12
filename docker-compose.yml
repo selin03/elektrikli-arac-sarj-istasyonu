@@ -108,6 +108,7 @@ services:
       - "8080:8080"
     depends_on:
       - auth-service
+      - station-service
 
   # ---------- Servisler ----------
   # Servislerin portları dışarı açık değil; sadece gateway üzerinden ulaşılır.
@@ -121,6 +122,19 @@ services:
       SEED_OPERATOR_PASSWORD: operator123
     depends_on:
       auth-db:
+        condition: service_healthy
+
+  station-service:
+    build: ./services/station
+    container_name: station-service
+    environment:
+      DATABASE_URL: postgres://station:station_pass@station-db:5432/station_db
+      RABBITMQ_URL: amqp://ev:ev_pass@rabbitmq:5672
+    restart: on-failure   # RabbitMQ bağlantısı koparsa yeniden başlar
+    depends_on:
+      station-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
 # Konteyner silinse bile verinin kaybolmaması için kalıcı alanlar

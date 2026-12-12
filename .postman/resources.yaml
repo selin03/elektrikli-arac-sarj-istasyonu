@@ -1,0 +1,12 @@
+# Use this workspace to collaborate
+workspace:
+  id: d05a76fe-d8a2-4c11-82ff-2dbc8d1899a1
+
+localResources:
+  specs:
+    - ../functions/calculate-invoice/openapi.yaml
+    - ../services/auth/openapi.yaml
+    - ../services/billing/openapi.yaml
+    - ../services/session/openapi.yaml
+    - ../services/station/openapi.yaml
+    - ../services/telemetry/openapi.yaml
