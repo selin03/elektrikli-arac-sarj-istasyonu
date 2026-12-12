@@ -1,0 +1,14 @@
+{
+  "name": "session-service",
+  "version": "1.0.0",
+  "description": "Şarj oturumu yaşam döngüsü ve Saga orkestratörü",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

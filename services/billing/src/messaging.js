@@ -208,7 +208,11 @@ async function onCapture(msg) {
         holdAmount, refund, calc.currency || 'TRY', calc.note || null],
     )).rows[0];
 
-    const summary = { sessionId, invoiceId: inv.id, invoiceNo, status, total, refundedAmount: refund };
+    // session-service v2 uç noktası maliyet kırılımını bu özetten gösterir
+    const summary = {
+      sessionId, invoiceId: inv.id, invoiceNo, status, total, refundedAmount: refund,
+      holdAmount, energyKwh: calc.energyKwh, lines: calc.lines, note: calc.note || null,
+    };
     if (debt > 0) await addToOutbox(client, 'billing.payment.failed', { ...summary, debt }, correlationId);
     else await addToOutbox(client, 'billing.captured', summary, correlationId);
     return summary;

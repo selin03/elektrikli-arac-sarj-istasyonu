@@ -85,6 +85,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SessionV1'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -145,6 +147,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionV1'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
