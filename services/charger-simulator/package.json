@@ -1,0 +1,12 @@
+{
+  "name": "charger-simulator",
+  "version": "1.0.0",
+  "description": "Şarj cihazı simülatörü: 5 sn'de bir energy.meter, kesinti olayları",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5"
+  }
+}

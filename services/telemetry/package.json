@@ -1,0 +1,14 @@
+{
+  "name": "telemetry-service",
+  "version": "1.0.0",
+  "description": "Enerji ölçümlerini saklar, oturum başına kesin enerjiyi hesaplar",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

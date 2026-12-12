@@ -111,6 +111,7 @@ services:
       - station-service
       - billing-service
       - session-service
+      - telemetry-service
 
   # ---------- Servisler ----------
   # Servislerin portları dışarı açık değil; sadece gateway üzerinden ulaşılır.
@@ -171,6 +172,33 @@ services:
         condition: service_healthy
       calculate-invoice:
         condition: service_started
+
+  telemetry-service:
+    build: ./services/telemetry
+    container_name: telemetry-service
+    environment:
+      DATABASE_URL: postgres://telemetry:telemetry_pass@telemetry-db:5432/telemetry_db
+      RABBITMQ_URL: amqp://ev:ev_pass@rabbitmq:5672
+    restart: on-failure
+    depends_on:
+      telemetry-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # Gerçek şarj cihazlarının yerine geçer. Dışarıya port açılmaz.
+  charger-simulator:
+    build: ./services/charger-simulator
+    container_name: charger-simulator
+    environment:
+      RABBITMQ_URL: amqp://ev:ev_pass@rabbitmq:5672
+      SIM_SPEED: "30"            # demo hızlandırması: 5 sn = 150 sn şarj
+      SIM_IDLE_MINUTES: "0"      # durdurduktan sonra sokette kalma süresi (işgaliye demosu için artırılabilir)
+      SIM_START_FAIL_RATE: "0"   # 0..1, başlatma hatası olasılığı (telafi demosu için)
+    restart: on-failure
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
 
   # ---------- Serverless fonksiyon ----------
   # Durumsuz fatura hesabı. Dışarıya port AÇILMAZ; sadece billing-service iç ağdan çağırır:
