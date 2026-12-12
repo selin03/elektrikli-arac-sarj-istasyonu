@@ -109,6 +109,7 @@ services:
     depends_on:
       - auth-service
       - station-service
+      - billing-service
 
   # ---------- Servisler ----------
   # Servislerin portları dışarı açık değil; sadece gateway üzerinden ulaşılır.
@@ -136,6 +137,23 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+
+  billing-service:
+    build: ./services/billing
+    container_name: billing-service
+    environment:
+      DATABASE_URL: postgres://billing:billing_pass@billing-db:5432/billing_db
+      RABBITMQ_URL: amqp://ev:ev_pass@rabbitmq:5672
+      CALCULATE_INVOICE_URL: http://calculate-invoice:8080/calculate
+      EMONEY_LIMIT_TL: "5500"   # MASAK, Resmi Gazete 23.09.2026 sayi 33379
+    restart: on-failure   # RabbitMQ bağlantısı koparsa yeniden başlar
+    depends_on:
+      billing-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      calculate-invoice:
+        condition: service_started
 
   # ---------- Serverless fonksiyon ----------
   # Durumsuz fatura hesabı. Dışarıya port AÇILMAZ; sadece billing-service iç ağdan çağırır:

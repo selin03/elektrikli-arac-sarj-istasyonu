@@ -1,0 +1,14 @@
+{
+  "name": "billing-service",
+  "version": "1.0.0",
+  "description": "Cüzdan, ön provizyon, tahsilat, iade ve fatura; Saga adım 2",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

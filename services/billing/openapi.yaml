@@ -41,6 +41,11 @@ paths:
     post:
       tags: [Wallet]
       summary: Cüzdana simüle bakiye yükle (DRIVER)
+      description: |
+        Gerçek ödeme alınmaz (simülasyon). Kimliği doğrulanmamış elektronik para hesabı
+        sınırı uygulanır: bir ay içindeki toplam yükleme ve bakiye 5.500 TL'yi geçemez
+        (MASAK Genel Tebliği değişikliği, Resmî Gazete 23.09.2026, sayı 33379).
+        Sınır aşılırsa 400 EMONEY_LIMIT_EXCEEDED döner.
       requestBody:
         required: true
         content:
@@ -51,8 +56,8 @@ paths:
               properties:
                 amount:
                   type: number
-                  minimum: 1
-                  maximum: 5000
+                  exclusiveMinimum: true
+                  minimum: 0
                   example: 250
       responses:
         '200':
