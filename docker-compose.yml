@@ -200,6 +200,19 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # ---------- Arayüz ----------
+  # React (Vite) derlenip nginx ile sunulur: http://localhost:3000. Sadece gateway'e konuşur.
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_GATEWAY_URL: http://localhost:8080
+    container_name: frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+
   # ---------- Serverless fonksiyon ----------
   # Durumsuz fatura hesabı. Dışarıya port AÇILMAZ; sadece billing-service iç ağdan çağırır:
   # http://calculate-invoice:8080/calculate
