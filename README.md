@@ -41,6 +41,7 @@ docker compose up -d --build
 > Şifreler yalnızca yerel demo içindir.
 
 **Durdurmak:** `docker compose down`
+
 **Verileri de silip sıfırdan başlamak:** `docker compose down -v`
 
 ---
@@ -180,9 +181,6 @@ Koleksiyon Postman uygulamasına da **Import** ile alınabilir.
 - Yönetici girişi gerekirse: `admin` / `admin`.
 - Tek bir servisin loglarına terminalden bakmak için: `docker compose logs -f session-service`
 
-| Adres | Ne |
-|---|---|
-| http://localhost:3001 | Grafana (merkezi loglar) |
 
 ## Veri kaynakları
 
