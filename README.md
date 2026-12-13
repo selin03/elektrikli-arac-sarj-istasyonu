@@ -1,9 +1,10 @@
 # Elektrikli Araç Şarj İstasyonu
 
 **Simüle enerji tüketim olayları; yarıda kesilen oturumun faturalanması**
+
 Servise Dayalı Yazılım Tasarımı dönem projesi.
 
-Marmara Bölgesi'ndeki **530 gerçek şarj istasyonu** (11 il) ve **11 operatörün resmi tarifeleri** üzerinde çalışan, mikroservis mimarili bir şarj yönetim sistemi:
+Marmara Bölgesi'ndeki **530 gerçek şarj istasyonu** (11 il) ve **11 operatörün resmi tarifeleri** üzerinde çalışan, servise dayalı mimariyle geliştirilmiş bir şarj yönetim sistemi:
 
 - Sürücü bir soket seçer, sistem **Saga** ile soketi ayırır, ön provizyon alır ve şarjı başlatır. Adımlardan biri başarısız olursa önceki adımlar **telafi** edilir (geri alınır) ve arayüz bunu gösterir.
 - Şarj cihazı simülatörü 5 saniyede bir **enerji ölçüm olayı** (`energy.meter`) üretir.
