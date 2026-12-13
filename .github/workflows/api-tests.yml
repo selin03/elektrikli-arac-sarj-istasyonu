@@ -24,10 +24,10 @@ jobs:
           for i in $(seq 1 96); do
             LOGIN=$(curl -s -X POST localhost:8080/api/v1/auth/login \
               -H 'Content-Type: application/json' \
-              -d '{"email":"operator@sarj.local","password":"operator123"}')
-            TOKEN=$(echo "$LOGIN" | jq -r '.token // empty' 2>/dev/null)
+              -d '{"email":"operator@sarj.local","password":"operator123"}' || true)
+            TOKEN=$(echo "$LOGIN" | jq -r '.token // empty' 2>/dev/null || true)
             CITIES=""
-            if [ -n "$TOKEN" ]; then CITIES=$(curl -s localhost:8080/api/v1/cities -H "Authorization: Bearer $TOKEN"); fi
+            if [ -n "$TOKEN" ]; then CITIES=$(curl -s localhost:8080/api/v1/cities -H "Authorization: Bearer $TOKEN" || true); fi
             if echo "$CITIES" | jq -e 'type == "array" and length > 0' >/dev/null 2>&1; then
               echo "Sistem hazır ($i. deneme)"; exit 0
             fi
