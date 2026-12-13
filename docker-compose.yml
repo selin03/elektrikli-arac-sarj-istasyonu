@@ -39,7 +39,8 @@ services:
     volumes:
       - auth-db-data:/var/lib/postgresql/data
     healthcheck: &pg-health
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # -h 127.0.0.1: TCP ile sorar; ilk kurulumdaki geçici sunucuyu "hazır" sanmaz
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -118,6 +119,7 @@ services:
   auth-service:
     build: ./services/auth
     container_name: auth-service
+    restart: on-failure   # veritabanı henüz hazır değilse yeniden dener
     environment:
       DATABASE_URL: postgres://auth:auth_pass@auth-db:5432/auth_db
       JWT_SECRET: dev-jwt-secret-degistir

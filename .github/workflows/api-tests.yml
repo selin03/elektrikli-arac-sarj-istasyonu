@@ -21,16 +21,21 @@ jobs:
       - name: Servislerin hazır olmasını bekle
         # gateway ayakta + operatör girişi çalışıyor + istasyon verisi yüklendi -> sistem hazır
         run: |
-          for i in $(seq 1 60); do
-            TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login \
+          for i in $(seq 1 96); do
+            LOGIN=$(curl -s -X POST localhost:8080/api/v1/auth/login \
               -H 'Content-Type: application/json' \
-              -d '{"email":"operator@sarj.local","password":"operator123"}' | jq -r '.token // empty')
-            if [ -n "$TOKEN" ] && curl -sf localhost:8080/api/v1/cities -H "Authorization: Bearer $TOKEN" | jq -e 'length > 0' >/dev/null; then
+              -d '{"email":"operator@sarj.local","password":"operator123"}')
+            TOKEN=$(echo "$LOGIN" | jq -r '.token // empty' 2>/dev/null)
+            CITIES=""
+            if [ -n "$TOKEN" ]; then CITIES=$(curl -s localhost:8080/api/v1/cities -H "Authorization: Bearer $TOKEN"); fi
+            if echo "$CITIES" | jq -e 'type == "array" and length > 0' >/dev/null 2>&1; then
               echo "Sistem hazır ($i. deneme)"; exit 0
             fi
+            # her dakika neyi beklediğimizi yaz (hata ayıklamak için)
+            if [ $((i % 12)) -eq 0 ]; then echo "[$i] giriş: ${LOGIN:0:150} | iller: ${CITIES:0:150}"; fi
             sleep 5
           done
-          echo "Sistem 5 dakikada hazır olmadı"; docker compose ps; exit 1
+          echo "Sistem 8 dakikada hazır olmadı"; docker compose ps -a; exit 1
 
       - uses: actions/setup-node@v4
         with:
