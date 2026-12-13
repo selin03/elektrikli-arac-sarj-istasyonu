@@ -1,0 +1,45 @@
+// Grafana Alloy: Docker konteynerlerinin loglarını toplar ve Loki'ye gönderir.
+// Servislerimiz stdout'a JSON satır yazar; Alloy bunları Docker'dan okur, "service" alanını etiket yapar.
+
+// 1) Çalışan konteynerleri bul
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+// 2) Konteyner adını "container" etiketi yap (ör. session-service)
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+// 3) Logları oku
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.containers.output
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.json.receiver]
+}
+
+// 4) JSON satırdan "service" alanını etiket yap.
+//    correlationId etiket YAPILMAZ (her istekte farklı -> Loki'de çok fazla akış oluşur);
+//    Grafana'da sorgu anında süzülür:  {service=~".+"} | json | correlationId="..."
+loki.process "json" {
+  stage.json {
+    expressions = { service = "service" }
+  }
+  stage.labels {
+    values = { service = "" }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+// 5) Loki'ye gönder
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

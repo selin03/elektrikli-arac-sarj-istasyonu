@@ -477,3 +477,4 @@ select option { background: #0b1030; color: var(--ink); }
 a.btn { color: var(--ink); text-decoration: none; }
 a.btn.volt { color: #fff; }
 .loc-side a.small { color: var(--ink-2); }
+.copy { cursor: copy; } .copy:hover { color: var(--volt); }

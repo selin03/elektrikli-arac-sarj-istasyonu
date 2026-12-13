@@ -70,6 +70,12 @@ async function interrupt(client, s, reason, correlationId) {
   await setStatus(client, s.id, 'INTERRUPTED', { stop_reason: reason, ended_at: new Date(), idle_minutes: 0 });
   await addToOutbox(client, 'station.release',
     { sessionId: s.id, connectorId: s.connector_id, faulted: FAULT_REASONS.includes(reason) }, correlationId);
+  // Heartbeat kesildiğinde cihaz gerçekten kapalı olmayabilir (ör. ağ geçici koptu). Oturumu kapattığımız için
+  // cihaza da durdurma komutu göndeririz (OCPP RemoteStopTransaction karşılığı); cihaz kapalıysa komut etkisizdir.
+  // Böylece faturalanmış bir oturum için cihazın enerji vermeye devam etmesi engellenir.
+  if (reason === 'HEARTBEAT_TIMEOUT') {
+    await addToOutbox(client, 'charger.stop', { sessionId: s.id, connectorId: s.connector_id, reason }, correlationId);
+  }
 }
 
 // ---------- Faturalamayı başlat ----------
@@ -94,6 +100,7 @@ async function startBilling(s) {
   const correlationId = `session-${s.id}`;
   const { energyWh, source } = await finalEnergyWh(s, correlationId); // HTTP, işlemin DIŞINDA
   const client = await pool.connect();
+  client.correlationId = correlationId;
   try {
     await client.query('BEGIN');
     // Bu arada başka bir tur aynı oturumu almış olabilir: durumu kilitleyip tekrar kontrol et
@@ -152,6 +159,7 @@ async function tick() {
 // Mesaj olmadan (zamanlayıcıdan) oturum üzerinde iş yap: kilitle, durumu kontrol et, uygula.
 async function withSession(id, expected, work) {
   const client = await pool.connect();
+  client.correlationId = `session-${id}`; // zamanlayıcı kaynaklı işler için oturuma bağlı kimlik
   try {
     await client.query('BEGIN');
     const s = (await client.query('SELECT * FROM sessions WHERE id = $1 FOR UPDATE', [id])).rows[0];

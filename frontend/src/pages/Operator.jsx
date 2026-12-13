@@ -52,7 +52,10 @@ function AllSessions({ notify }) {
         <div key={s.id} className={`row ${open?.id === s.id ? 'open' : ''}`}>
           <button className="row-head op-row" onClick={() => toggle(s.id)}>
             <span className="num small muted">{dt(s.createdAt)}</span>
-            <span className="num small">{s.id.slice(0, 8)}</span>
+            <span className="num small copy" title="Oturum ID'sini kopyala (Grafana'da izini aramak için)"
+              onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(s.id); notify(`Oturum ID kopyalandı: ${s.id}`); }}>
+              {s.id.slice(0, 8)} ⧉
+            </span>
             <span className={`chip ${s.status}`}>{STATUS_TR[s.status]}</span>
             <span className="small muted">{s.stopReason ? REASON_TR[s.stopReason] : s.failureReason || ''}</span>
             <span className="num">{kwh(s.energyKwh)}</span>

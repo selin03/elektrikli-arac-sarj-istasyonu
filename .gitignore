@@ -5,3 +5,6 @@ build/
 *.log
 coverage/
 .DS_Store
+
+# Yerel analiz notları GitHub'a gönderilmez
+docs/

@@ -32,6 +32,7 @@ function log(obj) {
 // work(client, session) yalnızca oturum beklenen durumlardan birindeyse çağrılır (satır kilitli: FOR UPDATE).
 async function handle(msg, expectedStatuses, work) {
   const client = await pool.connect();
+  client.correlationId = msg.correlationId; // setStatus logları da aynı korelasyon ID'sini taşısın
   try {
     await client.query('BEGIN');
     const ins = await client.query(
@@ -63,7 +64,7 @@ async function setStatus(client, sessionId, status, extra = {}) {
     `UPDATE sessions SET ${['status = $2', ...sets].join(', ')} WHERE id = $1`,
     [sessionId, status, ...cols.map((c) => extra[c])],
   );
-  log({ msg: 'durum', sessionId, status });
+  log({ correlationId: client.correlationId, msg: 'durum', sessionId, status });
 }
 
 // Arayüzde gösterilecek Türkçe nedenler

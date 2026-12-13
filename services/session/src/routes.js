@@ -57,6 +57,7 @@ router.post('/sessions', async (req, res, next) => {
 
   // 3) Oturumu aç + ilk Saga komutunu (station.reserve) aynı işlemde outbox'a yaz
   const client = await pool.connect();
+  client.correlationId = req.correlationId;
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
@@ -85,6 +86,7 @@ async function command(req, res, next, { ownerOnly, work }) {
   const { id } = req.params;
   if (!UUID_RE.test(id)) return sendError(req, res, 400, 'VALIDATION_ERROR', 'sessionId geçerli bir UUID olmalı');
   const client = await pool.connect();
+  client.correlationId = req.correlationId;
   try {
     await client.query('BEGIN');
     const s = (await client.query('SELECT * FROM sessions WHERE id = $1 FOR UPDATE', [id])).rows[0];

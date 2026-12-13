@@ -200,6 +200,38 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # ---------- Merkezi loglama: Alloy -> Loki -> Grafana ----------
+  # Alloy her konteynerin JSON loglarını okur, Loki saklar, Grafana gösterir: http://localhost:3001
+  loki:
+    image: grafana/loki:3.5.0
+    container_name: loki
+    command: -config.file=/etc/loki/local-config.yaml
+
+  alloy:
+    image: grafana/alloy:v1.8.3
+    container_name: alloy
+    command: run /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"      # demo: giriş yapmadan açılsın
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/sarj-loglar.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+
   # ---------- Arayüz ----------
   # React (Vite) derlenip nginx ile sunulur: http://localhost:3000. Sadece gateway'e konuşur.
   frontend:
