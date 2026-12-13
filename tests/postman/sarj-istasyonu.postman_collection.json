@@ -1104,7 +1104,8 @@
                 "exec": [
                   "const inv = pm.response.json()[0];",
                   "pm.test('Fatura numarası INV-YYYY-NNNNNN', () => pm.expect(inv.invoiceNo).to.match(/^INV-\\d{4}-\\d{6}$/));",
-                  "pm.test('Fatura durumu PAID', () => pm.expect(inv.status).to.eql('PAID'));"
+                  "pm.test('Fatura durumu PAID', () => pm.expect(inv.status).to.eql('PAID'));",
+                  "pm.environment.set('invoiceOk', inv.id);"
                 ]
               }
             }
@@ -1613,6 +1614,752 @@
                 "v2",
                 "sessions",
                 "{{sessionCut}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Diğer uç noktalar (her uç nokta en az bir kez)",
+      "item": [
+        {
+          "name": "Profil: GET /auth/me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve rol DRIVER', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().role).to.eql('DRIVER'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "İl listesi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve Bursa listede', () => { pm.response.to.have.status(200); pm.expect(JSON.stringify(pm.response.json())).to.include('Bursa'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/cities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "cities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cüzdan bakiyesi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const w = pm.response.json();",
+                  "pm.test('200 ve bakiye alanları', () => { pm.response.to.have.status(200); pm.expect(w).to.include.keys('balance', 'heldAmount'); });",
+                  "pm.test('Provizyon kalmadı (şarjlar faturalandı)', () => pm.expect(w.heldAmount).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallet"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cüzdan hareketleri",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve en az bir hareket', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().length).to.be.above(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallet/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallet",
+                "transactions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Fatura detayı",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve aynı fatura', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().id).to.eql(pm.environment.get('invoiceOk')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceOk}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Başkasının faturası → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 (fatura varlığı sızmaz)', () => pm.response.to.have.status(404));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{poorToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceOk}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Telemetri: oturum enerjisi (operatör)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const e = pm.response.json();",
+                  "pm.test('200 ve son ölçüm ≥ ilk ölçüm', () => { pm.response.to.have.status(200); pm.expect(e.lastMeterWh).to.be.at.least(e.firstMeterWh); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/telemetry/sessions/{{sessionCut}}/energy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "telemetry",
+                "sessions",
+                "{{sessionCut}}",
+                "energy"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Telemetri: ölçüm listesi (operatör)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve ölçümler sıra numarasıyla', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()[0]).to.have.property('seqNo'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/telemetry/sessions/{{sessionCut}}/readings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "telemetry",
+                "sessions",
+                "{{sessionCut}}",
+                "readings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Telemetri sürücüye kapalı → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/telemetry/sessions/{{sessionCut}}/readings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "telemetry",
+                "sessions",
+                "{{sessionCut}}",
+                "readings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Operatör istasyon ekler",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('stationNew', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Newman Test İstasyonu\",\n  \"operator\": \"Test\",\n  \"address\": \"Test Cad. No:1\",\n  \"city\": \"Yalova\",\n  \"latitude\": 40.65,\n  \"longitude\": 29.27\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "İstasyon detayı",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve adı doğru', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().name).to.eql('Newman Test İstasyonu'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations/{{stationNew}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations",
+                "{{stationNew}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "İstasyonu güncelle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve ad güncellendi', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().name).to.include('güncel'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Newman Test İstasyonu (güncel)\",\n  \"address\": \"Test Cad. No:2\",\n  \"city\": \"Yalova\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations/{{stationNew}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations",
+                "{{stationNew}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Soket ekle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created, soket AVAILABLE', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().status).to.eql('AVAILABLE'); });",
+                  "pm.environment.set('connectorNew', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"A1\",\n  \"type\": \"TYPE2\",\n  \"powerKw\": 22\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations/{{stationNew}}/connectors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations",
+                "{{stationNew}}",
+                "connectors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Aynı kodlu soket → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"A1\",\n  \"type\": \"TYPE2\",\n  \"powerKw\": 22\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations/{{stationNew}}/connectors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations",
+                "{{stationNew}}",
+                "connectors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tarife belirle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve AC fiyatı 9.9', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().acPricePerKwh).to.eql(9.9); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acPricePerKwh\": 9.9,\n  \"dcPricePerKwh\": 13.9,\n  \"idleFeePerMinute\": 0,\n  \"idleGraceMinutes\": 10\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations/{{stationNew}}/tariff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations",
+                "{{stationNew}}",
+                "tariff"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Soketi arızalı işaretle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve FAULTED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('FAULTED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"FAULTED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/connectors/{{connectorNew}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "connectors",
+                "{{connectorNew}}",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Geçersiz soket durumu → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CHARGING\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/connectors/{{connectorNew}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "connectors",
+                "{{connectorNew}}",
+                "status"
               ]
             }
           }

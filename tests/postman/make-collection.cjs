@@ -225,7 +225,8 @@ pm.test('v2 meterTimeline sıra numarasıyla artan', () => {
           test: `
 const inv = pm.response.json()[0];
 pm.test('Fatura numarası INV-YYYY-NNNNNN', () => pm.expect(inv.invoiceNo).to.match(/^INV-\\d{4}-\\d{6}$/));
-pm.test('Fatura durumu PAID', () => pm.expect(inv.status).to.eql('PAID'));` }),
+pm.test('Fatura durumu PAID', () => pm.expect(inv.status).to.eql('PAID'));
+pm.environment.set('invoiceOk', inv.id);` }),
       ],
     },
     {
@@ -270,6 +271,59 @@ pm.test('Sadece verilen enerji ücretlendirildi (> 0)', () => { pm.expect(s.ener
 pm.test('İstasyon kaynaklı kesinti: işgaliye alınmadı', () => pm.expect(s.costBreakdown.idleCost).to.eql(0));
 pm.test('Kesintiden sonra gelen geç ölçüm (offline) faturaya dahil', () => pm.expect(s.meterTimeline.some((m) => m.offline)).to.be.true);
 pm.test('Kısmi tutar = enerji x tarife', () => pm.expect(s.costBreakdown.energyCost).to.be.closeTo(s.energyKwh * s.tariffSnapshot.pricePerKwh, 0.02));`),
+      ],
+    },
+    {
+      name: '8. Diğer uç noktalar (her uç nokta en az bir kez)',
+      item: [
+        req('Profil: GET /auth/me', 'GET', '/api/v1/auth/me', { auth: 'driverToken', test: `
+pm.test('200 ve rol DRIVER', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().role).to.eql('DRIVER'); });` }),
+        req('İl listesi', 'GET', '/api/v1/cities', { auth: 'driverToken', test: `
+pm.test('200 ve Bursa listede', () => { pm.response.to.have.status(200); pm.expect(JSON.stringify(pm.response.json())).to.include('Bursa'); });` }),
+        req('Cüzdan bakiyesi', 'GET', '/api/v1/wallet', { auth: 'driverToken', test: `
+const w = pm.response.json();
+pm.test('200 ve bakiye alanları', () => { pm.response.to.have.status(200); pm.expect(w).to.include.keys('balance', 'heldAmount'); });
+pm.test('Provizyon kalmadı (şarjlar faturalandı)', () => pm.expect(w.heldAmount).to.eql(0));` }),
+        req('Cüzdan hareketleri', 'GET', '/api/v1/wallet/transactions', { auth: 'driverToken', test: `
+pm.test('200 ve en az bir hareket', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().length).to.be.above(0); });` }),
+        req('Fatura detayı', 'GET', '/api/v1/invoices/{{invoiceOk}}', { auth: 'driverToken', test: `
+pm.test('200 ve aynı fatura', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().id).to.eql(pm.environment.get('invoiceOk')); });` }),
+        req('Başkasının faturası → 404', 'GET', '/api/v1/invoices/{{invoiceOk}}', { auth: 'poorToken', test: `
+pm.test('404 (fatura varlığı sızmaz)', () => pm.response.to.have.status(404));` + errFormat }),
+        req('Telemetri: oturum enerjisi (operatör)', 'GET', '/api/v1/telemetry/sessions/{{sessionCut}}/energy', { auth: 'operatorToken', test: `
+const e = pm.response.json();
+pm.test('200 ve son ölçüm ≥ ilk ölçüm', () => { pm.response.to.have.status(200); pm.expect(e.lastMeterWh).to.be.at.least(e.firstMeterWh); });` }),
+        req('Telemetri: ölçüm listesi (operatör)', 'GET', '/api/v1/telemetry/sessions/{{sessionCut}}/readings', { auth: 'operatorToken', test: `
+pm.test('200 ve ölçümler sıra numarasıyla', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()[0]).to.have.property('seqNo'); });` }),
+        req('Telemetri sürücüye kapalı → 403', 'GET', '/api/v1/telemetry/sessions/{{sessionCut}}/readings', { auth: 'driverToken', test: `
+pm.test('403 Forbidden', () => pm.response.to.have.status(403));` + errFormat }),
+        req('Operatör istasyon ekler', 'POST', '/api/v1/stations', {
+          auth: 'operatorToken', body: { name: 'Newman Test İstasyonu', operator: 'Test', address: 'Test Cad. No:1', city: 'Yalova', latitude: 40.65, longitude: 29.27 },
+          test: `
+pm.test('201 Created', () => pm.response.to.have.status(201));
+pm.environment.set('stationNew', pm.response.json().id);` }),
+        req('İstasyon detayı', 'GET', '/api/v1/stations/{{stationNew}}', { auth: 'driverToken', test: `
+pm.test('200 ve adı doğru', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().name).to.eql('Newman Test İstasyonu'); });` }),
+        req('İstasyonu güncelle', 'PUT', '/api/v1/stations/{{stationNew}}', {
+          auth: 'operatorToken', body: { name: 'Newman Test İstasyonu (güncel)', address: 'Test Cad. No:2', city: 'Yalova' },
+          test: `pm.test('200 ve ad güncellendi', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().name).to.include('güncel'); });` }),
+        req('Soket ekle', 'POST', '/api/v1/stations/{{stationNew}}/connectors', {
+          auth: 'operatorToken', body: { code: 'A1', type: 'TYPE2', powerKw: 22 },
+          test: `
+pm.test('201 Created, soket AVAILABLE', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().status).to.eql('AVAILABLE'); });
+pm.environment.set('connectorNew', pm.response.json().id);` }),
+        req('Aynı kodlu soket → 409', 'POST', '/api/v1/stations/{{stationNew}}/connectors', {
+          auth: 'operatorToken', body: { code: 'A1', type: 'TYPE2', powerKw: 22 },
+          test: `pm.test('409 Conflict', () => pm.response.to.have.status(409));` + errFormat }),
+        req('Tarife belirle', 'PUT', '/api/v1/stations/{{stationNew}}/tariff', {
+          auth: 'operatorToken', body: { acPricePerKwh: 9.9, dcPricePerKwh: 13.9, idleFeePerMinute: 0, idleGraceMinutes: 10 },
+          test: `pm.test('200 ve AC fiyatı 9.9', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().acPricePerKwh).to.eql(9.9); });` }),
+        req('Soketi arızalı işaretle', 'PATCH', '/api/v1/connectors/{{connectorNew}}/status', {
+          auth: 'operatorToken', body: { status: 'FAULTED' },
+          test: `pm.test('200 ve FAULTED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('FAULTED'); });` }),
+        req('Geçersiz soket durumu → 400', 'PATCH', '/api/v1/connectors/{{connectorNew}}/status', {
+          auth: 'operatorToken', body: { status: 'CHARGING' },
+          test: `pm.test('400 Bad Request', () => pm.response.to.have.status(400));` + errFormat }),
       ],
     },
   ],

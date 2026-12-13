@@ -140,7 +140,7 @@ Her servisin sözleşmesi kodlamadan önce yazıldı (**OpenAPI 3**):
 
 ## Testler
 
-[tests/postman/](tests/postman/) klasöründeki Postman koleksiyonu tüm akışı **gateway üzerinden** uçtan uca test eder: 7 bölüm, 64 doğrulama.
+[tests/postman/](tests/postman/) klasöründeki Postman koleksiyonu tüm akışı **gateway üzerinden** uçtan uca test eder: 8 bölüm, 69 istek, 86 doğrulama. OpenAPI'deki **25 uç noktanın hepsi** en az bir kez çağrılır.
 
 | Vaka | Beklenen |
 |---|---|
@@ -150,6 +150,7 @@ Her servisin sözleşmesi kodlamadan önce yazıldı (**OpenAPI 3**):
 | Sürücü operatör ucunda | **403** |
 | Yetersiz bakiye | Provizyon başarısız → soket serbest bırakılır (telafi), oturum `CANCELLED` |
 | Yarıda kesilen oturum | `POWER_OUTAGE` → kısmi fatura, işgaliye yok, geç ölçüm dahil |
+| Diğer uç noktalar | profil, iller, cüzdan, fatura detayı (başkasınınki 404), telemetri (sürücüye 403), istasyon/soket/tarife yönetimi (201, 409, 400) |
 
 Sistem çalışırken yerelde:
 ```bash
