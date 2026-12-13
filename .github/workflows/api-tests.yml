@@ -1,0 +1,58 @@
+# Her push ve pull request'te: bütün sistemi docker compose ile kurar,
+# Postman koleksiyonunu Newman ile gateway üzerinden çalıştırır.
+name: API testleri (Newman)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # GitHub'da "Run workflow" düğmesiyle elle de çalıştırılabilir
+
+jobs:
+  newman:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sistemi başlat (docker compose)
+        run: docker compose up -d --build
+
+      - name: Servislerin hazır olmasını bekle
+        # gateway ayakta + operatör girişi çalışıyor + istasyon verisi yüklendi -> sistem hazır
+        run: |
+          for i in $(seq 1 60); do
+            TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login \
+              -H 'Content-Type: application/json' \
+              -d '{"email":"operator@sarj.local","password":"operator123"}' | jq -r '.token // empty')
+            if [ -n "$TOKEN" ] && curl -sf localhost:8080/api/v1/cities -H "Authorization: Bearer $TOKEN" | jq -e 'length > 0' >/dev/null; then
+              echo "Sistem hazır ($i. deneme)"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Sistem 5 dakikada hazır olmadı"; docker compose ps; exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Postman testlerini çalıştır (Newman)
+        run: |
+          npx --yes newman@6 run tests/postman/sarj-istasyonu.postman_collection.json \
+            -e tests/postman/local.postman_environment.json \
+            --reporters cli,junit --reporter-junit-export newman-sonuc.xml
+
+      - name: Test sonucunu sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-sonuc
+          path: newman-sonuc.xml
+
+      - name: Hata olursa servis loglarını göster
+        if: failure()
+        run: docker compose logs --no-color --tail=80
+
+      - name: Kapat
+        if: always()
+        run: docker compose down -v

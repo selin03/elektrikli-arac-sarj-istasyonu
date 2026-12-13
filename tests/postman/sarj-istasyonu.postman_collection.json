@@ -1,0 +1,1623 @@
+{
+  "info": {
+    "name": "Şarj İstasyonu API – uçtan uca testler",
+    "description": "Ödevdeki test vakaları: başarılı şarj, geçersiz soket (400), tokensız (401), sürücü operatör ucunda (403), yetersiz bakiye telafisi, yarıda kesilen oturumun kısmi faturası. Tüm istekler API Gateway üzerinden (baseUrl). Çalıştırma: npx newman run tests/postman/sarj-istasyonu.postman_collection.json -e tests/postman/local.postman_environment.json",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Hazırlık: kullanıcılar ve boş AC soket",
+      "item": [
+        {
+          "name": "Sağlık kontrolü (gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Gateway ayakta (200)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sürücü kaydı",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Her çalıştırmada benzersiz e-posta (testler tekrar çalıştırılabilsin)",
+                  "const t = Date.now();",
+                  "pm.environment.set('driverEmail', 'surucu' + t + '@test.local');",
+                  "pm.environment.set('poorEmail', 'bakiyesiz' + t + '@test.local');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Yeni kullanıcının rolü DRIVER', () => pm.expect(pm.response.json().role).to.eql('DRIVER'));",
+                  "pm.test('Şifre cevapta yok', () => pm.expect(pm.response.json()).to.not.have.property('password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{driverEmail}}\", \"password\": \"test1234\", \"fullName\": \"Test Sürücü\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sürücü girişi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve JWT', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().token).to.be.a('string'); });",
+                  "pm.environment.set('driverToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{driverEmail}}\", \"password\": \"test1234\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bakiyesiz sürücü kaydı",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{poorEmail}}\", \"password\": \"test1234\", \"fullName\": \"Bakiyesiz Sürücü\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bakiyesiz sürücü girişi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('poorToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{poorEmail}}\", \"password\": \"test1234\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Operatör girişi (seed hesabı)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve rol OPERATOR', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().user.role).to.eql('OPERATOR'); });",
+                  "pm.environment.set('operatorToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{operatorEmail}}\", \"password\": \"{{operatorPassword}}\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Yanlış şifre → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{driverEmail}}\", \"password\": \"yanlis-sifre\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Boş AC soketleri bul (Bursa)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve istasyon listesi', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array').that.is.not.empty; });",
+                  "const free = [];",
+                  "pm.response.json().forEach((s) => s.connectors.forEach((c) => {",
+                  "  if (c.type === 'TYPE2' && c.status === 'AVAILABLE' && s.tariff && s.tariff.acPricePerKwh <= 14) free.push(c.id);",
+                  "}));",
+                  "pm.test('En az 3 boş AC soket var', () => pm.expect(free.length).to.be.at.least(3));",
+                  "pm.environment.set('connectorA', free[0]);",
+                  "pm.environment.set('connectorB', free[1]);",
+                  "pm.environment.set('connectorC', free[2]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "Ön provizyon = 68 kWh x fiyat. AC (~10 TL/kWh) soket seçilir ki 1000 TL bakiye provizyona yetsin.",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations?city=Bursa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "Bursa"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Tokensız istek → 401",
+      "item": [
+        {
+          "name": "Token olmadan oturum listesi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Hata kodu UNAUTHORIZED', () => pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sürücü operatör ucunda → 403",
+      "item": [
+        {
+          "name": "Sürücü istasyon eklemeye çalışır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Hata kodu FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Yetkisiz istasyon\",\n  \"address\": \"Test\",\n  \"city\": \"Yalova\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/stations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "stations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Sürücü kesinti üretmeye çalışır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"POWER_OUTAGE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/00000000-0000-0000-0000-000000000000/interrupt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "00000000-0000-0000-0000-000000000000",
+                "interrupt"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Geçersiz soket → 400",
+      "item": [
+        {
+          "name": "connectorId UUID değil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Hata kodu VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));",
+                  "pm.test('Tek tip hata formatı: { error: { code, message, correlationId } }', () => {",
+                  "  const e = pm.response.json().error;",
+                  "  pm.expect(e).to.have.all.keys('code', 'message', 'correlationId');",
+                  "  pm.expect(e.correlationId).to.eql(pm.response.headers.get('X-Correlation-Id'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"connectorId\": \"soket-123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Var olmayan soket → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"connectorId\": \"00000000-0000-4000-8000-000000000000\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Cüzdan ve MASAK sınırı",
+      "item": [
+        {
+          "name": "1000 TL yükle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 ve bakiye 1000', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().balance).to.eql(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallet/top-up",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallet",
+                "top-up"
+              ]
+            }
+          }
+        },
+        {
+          "name": "6000 TL yükle → MASAK sınırı (5.500 TL)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Hata kodu EMONEY_LIMIT_EXCEEDED', () => pm.expect(pm.response.json().error.code).to.eql('EMONEY_LIMIT_EXCEEDED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 6000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallet/top-up",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallet",
+                "top-up"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Başarılı şarj (Saga: soket → provizyon → başlat → durdur → fatura)",
+      "item": [
+        {
+          "name": "Başarılı şarj: şarjı başlat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted (Saga asenkron başladı)', () => pm.response.to.have.status(202));",
+                  "pm.test('Location başlığı var', () => pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/sessions/'));",
+                  "pm.environment.set('sessionOk', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"connectorId\": \"{{connectorA}}\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Başarılı şarj: CHARGING olana kadar bekle",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Asenkron akış: ilk denemeden sonra her denemede 2 sn bekle",
+                  "const n = Number(pm.environment.get('sessionOk_CHARGING_try') || 0);",
+                  "if (n > 0) setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targets = [\"CHARGING\"];",
+                  "const s = pm.response.json();",
+                  "const n = Number(pm.environment.get('sessionOk_CHARGING_try') || 0);",
+                  "if (!targets.includes(s.status) && n < 30) {",
+                  "  pm.environment.set('sessionOk_CHARGING_try', n + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestName); // aynı isteği tekrar çalıştır",
+                  "} else {",
+                  "  pm.environment.unset('sessionOk_CHARGING_try');",
+                  "  pm.test('Oturum beklenen duruma geldi (' + targets.join(' / ') + '), şu an: ' + s.status, () => {",
+                  "    pm.expect(targets).to.include(s.status);",
+                  "  });",
+                  "  pm.test('Saga ileri adımlarının üçü de başarılı', () => {",
+                  "    const ok = s.sagaSteps.filter((x) => x.result === 'SUCCEEDED').map((x) => x.step);",
+                  "    pm.expect(ok).to.include.members(['RESERVE_CONNECTOR', 'PLACE_HOLD', 'START_CHARGING']);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/sessions/{{sessionOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sessions",
+                "{{sessionOk}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Başarılı şarj: birkaç ölçüm gelsin (6 sn)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 6000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bekleme tamam', () => true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Aynı sürücü ikinci şarj → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict: kullanıcı başına tek aktif oturum', () => pm.response.to.have.status(409));",
+                  "pm.test('Hata kodu ACTIVE_SESSION_EXISTS', () => pm.expect(pm.response.json().error.code).to.eql('ACTIVE_SESSION_EXISTS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"connectorId\": \"{{connectorB}}\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Şarjı durdur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/{{sessionOk}}/stop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "{{sessionOk}}",
+                "stop"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Başarılı şarj: BILLED olana kadar bekle",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Asenkron akış: ilk denemeden sonra her denemede 2 sn bekle",
+                  "const n = Number(pm.environment.get('sessionOk_BILLED_try') || 0);",
+                  "if (n > 0) setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targets = [\"BILLED\"];",
+                  "const s = pm.response.json();",
+                  "const n = Number(pm.environment.get('sessionOk_BILLED_try') || 0);",
+                  "if (!targets.includes(s.status) && n < 30) {",
+                  "  pm.environment.set('sessionOk_BILLED_try', n + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestName); // aynı isteği tekrar çalıştır",
+                  "} else {",
+                  "  pm.environment.unset('sessionOk_BILLED_try');",
+                  "  pm.test('Oturum beklenen duruma geldi (' + targets.join(' / ') + '), şu an: ' + s.status, () => {",
+                  "    pm.expect(targets).to.include(s.status);",
+                  "  });",
+                  "  pm.test('Durma nedeni DRIVER_STOP', () => pm.expect(s.stopReason).to.eql('DRIVER_STOP'));",
+                  "  pm.test('Enerji > 0 ve tutar > 0', () => { pm.expect(s.energyKwh).to.be.above(0); pm.expect(s.amount).to.be.above(0); });",
+                  "  pm.test('Fatura = enerji x tarife (kuruş yuvarlama)', () => {",
+                  "    pm.expect(s.costBreakdown.energyCost).to.be.closeTo(s.energyKwh * s.tariffSnapshot.pricePerKwh, 0.02);",
+                  "  });",
+                  "  pm.test('Provizyonun kalanı iade edildi', () => {",
+                  "    pm.expect(s.costBreakdown.refundedAmount).to.be.closeTo(s.costBreakdown.holdAmount - s.amount, 0.01);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/sessions/{{sessionOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sessions",
+                "{{sessionOk}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "v1: sadece kWh + tutar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const s = pm.response.json();",
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('v1 energyKwh ve amount döner', () => { pm.expect(s).to.have.property('energyKwh'); pm.expect(s).to.have.property('amount'); });",
+                  "pm.test('v1 maliyet kırılımı ve zaman çizelgesi DÖNMEZ', () => { pm.expect(s).to.not.have.property('costBreakdown'); pm.expect(s).to.not.have.property('meterTimeline'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/{{sessionOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "{{sessionOk}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "v2: maliyet kırılımı + ölçüm zaman çizelgesi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const s = pm.response.json();",
+                  "pm.test('v2 costBreakdown döner', () => pm.expect(s.costBreakdown).to.include.keys('energyCost', 'total', 'holdAmount', 'refundedAmount'));",
+                  "pm.test('v2 meterTimeline sıra numarasıyla artan', () => {",
+                  "  pm.expect(s.meterTimeline.length).to.be.at.least(2);",
+                  "  const seq = s.meterTimeline.map((m) => m.seqNo);",
+                  "  pm.expect(seq).to.eql([...seq].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/sessions/{{sessionOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sessions",
+                "{{sessionOk}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Fatura billing-service'te",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const inv = pm.response.json()[0];",
+                  "pm.test('Fatura numarası INV-YYYY-NNNNNN', () => pm.expect(inv.invoiceNo).to.match(/^INV-\\d{4}-\\d{6}$/));",
+                  "pm.test('Fatura durumu PAID', () => pm.expect(inv.status).to.eql('PAID'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices?sessionId={{sessionOk}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "sessionId",
+                  "value": "{{sessionOk}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Yetersiz bakiye → telafi (soket serbest bırakılır)",
+      "item": [
+        {
+          "name": "Bakiyesiz sürücü şarj başlatır",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted (hata asenkron Saga içinde çıkacak)', () => pm.response.to.have.status(202));",
+                  "pm.environment.set('sessionPoor', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{poorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"connectorId\": \"{{connectorB}}\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Telafi: CANCELLED olana kadar bekle",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Asenkron akış: ilk denemeden sonra her denemede 2 sn bekle",
+                  "const n = Number(pm.environment.get('sessionPoor_CANCELLED_try') || 0);",
+                  "if (n > 0) setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targets = [\"CANCELLED\"];",
+                  "const s = pm.response.json();",
+                  "const n = Number(pm.environment.get('sessionPoor_CANCELLED_try') || 0);",
+                  "if (!targets.includes(s.status) && n < 30) {",
+                  "  pm.environment.set('sessionPoor_CANCELLED_try', n + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestName); // aynı isteği tekrar çalıştır",
+                  "} else {",
+                  "  pm.environment.unset('sessionPoor_CANCELLED_try');",
+                  "  pm.test('Oturum beklenen duruma geldi (' + targets.join(' / ') + '), şu an: ' + s.status, () => {",
+                  "    pm.expect(targets).to.include(s.status);",
+                  "  });",
+                  "  const step = (k, r) => s.sagaSteps.some((x) => x.step === k && x.result === r);",
+                  "  pm.test('1. adım soket ayırma başarılı', () => pm.expect(step('RESERVE_CONNECTOR', 'SUCCEEDED')).to.be.true);",
+                  "  pm.test('2. adım provizyon BAŞARISIZ (yetersiz bakiye)', () => pm.expect(step('PLACE_HOLD', 'FAILED')).to.be.true);",
+                  "  pm.test('Telafi: soket serbest bırakıldı (COMPENSATED)', () => pm.expect(step('RELEASE_CONNECTOR', 'COMPENSATED')).to.be.true);",
+                  "  pm.test('Şarj hiç başlamadı', () => pm.expect(step('START_CHARGING', 'SUCCEEDED')).to.be.false);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{poorToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/sessions/{{sessionPoor}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sessions",
+                "{{sessionPoor}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Soket tekrar AVAILABLE",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1500); // station.release mesajının işlenmesi için kısa bekleme"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Telafi sonrası soket boş', () => pm.expect(pm.response.json().status).to.eql('AVAILABLE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{poorToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/connectors/{{connectorB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "connectors",
+                "{{connectorB}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Yarıda kesilen oturum → kısmi fatura",
+      "item": [
+        {
+          "name": "Kesinti: şarjı başlat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.environment.set('sessionCut', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"connectorId\": \"{{connectorC}}\" }"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kesinti: CHARGING olana kadar bekle",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Asenkron akış: ilk denemeden sonra her denemede 2 sn bekle",
+                  "const n = Number(pm.environment.get('sessionCut_CHARGING_try') || 0);",
+                  "if (n > 0) setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targets = [\"CHARGING\"];",
+                  "const s = pm.response.json();",
+                  "const n = Number(pm.environment.get('sessionCut_CHARGING_try') || 0);",
+                  "if (!targets.includes(s.status) && n < 30) {",
+                  "  pm.environment.set('sessionCut_CHARGING_try', n + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestName); // aynı isteği tekrar çalıştır",
+                  "} else {",
+                  "  pm.environment.unset('sessionCut_CHARGING_try');",
+                  "  pm.test('Oturum beklenen duruma geldi (' + targets.join(' / ') + '), şu an: ' + s.status, () => {",
+                  "    pm.expect(targets).to.include(s.status);",
+                  "  });",
+                  "  ",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/sessions/{{sessionCut}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sessions",
+                "{{sessionCut}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kesinti: birkaç ölçüm gelsin (6 sn)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 6000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('bekleme tamam', () => true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Geçersiz kesinti nedeni → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"UZAYLILAR\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/{{sessionCut}}/interrupt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "{{sessionCut}}",
+                "interrupt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Operatör elektrik kesintisi üretir",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{operatorToken}}"
+              }
+            ],
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"POWER_OUTAGE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/sessions/{{sessionCut}}/interrupt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "sessions",
+                "{{sessionCut}}",
+                "interrupt"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kesinti: BILLED olana kadar bekle (geç ölçüm bekleme dahil)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Asenkron akış: ilk denemeden sonra her denemede 2 sn bekle",
+                  "const n = Number(pm.environment.get('sessionCut_BILLED_try') || 0);",
+                  "if (n > 0) setTimeout(() => {}, 2000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targets = [\"BILLED\"];",
+                  "const s = pm.response.json();",
+                  "const n = Number(pm.environment.get('sessionCut_BILLED_try') || 0);",
+                  "if (!targets.includes(s.status) && n < 30) {",
+                  "  pm.environment.set('sessionCut_BILLED_try', n + 1);",
+                  "  pm.execution.setNextRequest(pm.info.requestName); // aynı isteği tekrar çalıştır",
+                  "} else {",
+                  "  pm.environment.unset('sessionCut_BILLED_try');",
+                  "  pm.test('Oturum beklenen duruma geldi (' + targets.join(' / ') + '), şu an: ' + s.status, () => {",
+                  "    pm.expect(targets).to.include(s.status);",
+                  "  });",
+                  "  pm.test('Durma nedeni POWER_OUTAGE', () => pm.expect(s.stopReason).to.eql('POWER_OUTAGE'));",
+                  "  pm.test('Sadece verilen enerji ücretlendirildi (> 0)', () => { pm.expect(s.energyKwh).to.be.above(0); pm.expect(s.amount).to.be.above(0); });",
+                  "  pm.test('İstasyon kaynaklı kesinti: işgaliye alınmadı', () => pm.expect(s.costBreakdown.idleCost).to.eql(0));",
+                  "  pm.test('Kesintiden sonra gelen geç ölçüm (offline) faturaya dahil', () => pm.expect(s.meterTimeline.some((m) => m.offline)).to.be.true);",
+                  "  pm.test('Kısmi tutar = enerji x tarife', () => pm.expect(s.costBreakdown.energyCost).to.be.closeTo(s.energyKwh * s.tariffSnapshot.pricePerKwh, 0.02));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{driverToken}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/api/v2/sessions/{{sessionCut}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v2",
+                "sessions",
+                "{{sessionCut}}"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -382,6 +382,15 @@ components:
                   timestamp:
                     type: string
                     format: date-time
+                    description: Ölçümün cihazda alındığı an
+                  offline:
+                    type: boolean
+                    description: Kesintiden sonra geç gelen ölçüm (cihaz çevrimdışıyken kaydedilmiş)
+                    example: false
+                  receivedAt:
+                    type: string
+                    format: date-time
+                    description: Ölçümün sisteme ulaştığı an (geç gelen ölçümde timestamp'ten sonradır)
 
     Error:
       type: object

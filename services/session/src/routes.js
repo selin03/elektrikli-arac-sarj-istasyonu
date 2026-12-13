@@ -201,7 +201,10 @@ routerV2.get('/sessions/:id', async (req, res, next) => {
         headers: { 'X-Correlation-Id': req.correlationId, 'X-User-Role': 'OPERATOR' },
         signal: AbortSignal.timeout(3000),
       });
-      if (r.ok) meterTimeline = (await r.json()).map((m) => ({ seqNo: m.seqNo, meterWh: m.meterWh, timestamp: m.timestamp }));
+      if (r.ok) meterTimeline = (await r.json()).map((m) => ({
+        seqNo: m.seqNo, meterWh: m.meterWh, timestamp: m.timestamp,
+        offline: m.offline, receivedAt: m.receivedAt, // geç gelen (kesinti sonrası) ölçümü göstermek için
+      }));
     } catch (err) { /* boş liste */ }
 
     // Maliyet kırılımı: billing'in kestiği faturanın satırlarından
