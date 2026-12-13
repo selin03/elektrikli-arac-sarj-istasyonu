@@ -8,3 +8,9 @@ coverage/
 
 # Yerel analiz notları GitHub'a gönderilmez
 docs/
+
+# Yerel çalışma dosyaları (Claude Code notu, Postman eklentisinin çalışma alanı)
+CLAUDE.md
+.claude/
+postman/
+.postman/

@@ -1,8 +1,0 @@
-$kind: http-request
-description: ""
-url: http://localhost:8080/api/v1/auth/login
-method: POST
-body:
-  type: json
-  content: '{"email":"operator@sarj.local","password":"operator123"}'
-order: 1000
